@@ -1,0 +1,8 @@
+ShaliziPhylo.Integrated
+ShaliziPhylo.Patterns
+ShaliziPhylo.Consistency
+ShaliziPhylo.Dependence
+ShaliziPhylo.Mixing
+ShaliziPhylo.Integration
+ShaliziPhylo.MCMC
+ShaliziPhylo

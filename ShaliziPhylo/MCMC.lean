@@ -1,0 +1,452 @@
+/-
+**Bounds for MCMC on tree space.**
+
+A finite reversible-style chain `P` with stationary distribution `π` on a state space `V`
+(tree topologies, or topologies paired with branch-length bins).  The posterior has the
+*landscape* form `π x = exp (-(n * a x)) / Z`, where `a x` is the per-site profile deficit of
+state `x` (so `a = 0` at the optimum and `a τ = Δ τ` elsewhere) and `n` is the number of sites.
+By pattern sufficiency (`Patterns.lean`) `a` depends on the data only through the empirical
+site-pattern frequencies, so everything here is a statement about one realized alignment.
+
+The core is an elementary bottleneck argument, with no spectral theory:
+
+* `stay`             : probability of remaining in `S` for `t` steps (the sub-stochastic kernel
+                       killed on exit, written as a recursion so no path measure is needed).
+* `flowIn_eq_flowOut`: equilibrium flow balance across a cut.
+* `survival_ge`      : **the bound.**  `π S - t · flow ≤ ∑_{x ∈ S} π x · stay t x`.  Escaping `S`
+                       with constant probability takes at least `~ π S / flow` steps.
+
+Then the strategies.  The key structural result is that for a chain confined to a proposal graph
+(NNI/SPR/TBR) the flow is bounded by the stationary mass of the *inner boundary* of `S`, with no
+reference to `P` beyond its support:
+
+* `flowOut_le_bdry`     : `flow ≤ π (∂S)`, for **every** kernel supported on the graph.
+* `bdry_ratio_le`       : in landscape form, `π (∂S) / π S ≤ |∂S| · exp (-(n (B - Δ)))`, with `B`
+                          the pass height on the boundary and `Δ` the depth of the basin.
+* `trapping_local`      : combined.  Survival probability from `π|S` is at least
+                          `1 - t · |∂S| · exp (-(n (B - Δ)))`, so escape needs
+                          `t ≳ exp (n (B - Δ)) / |∂S|`.  **Uniform over acceptance rules**: no
+                          Metropolis–Hastings tuning changes this, only the graph or `π` does.
+* `trapping_tempered`   : tempering `a ↦ β a` multiplies the exponent by `β`; the same `β` that
+                          repairs calibration under dependence (`Mixing.lean`).
+* `flowOut_indep`       : for an ideal global (independence) sampler the flow is `π S · π Sᶜ`, so
+                          the certificate carries no `n` at all — the obstruction is locality, not
+                          the shape of the posterior.
+-/
+import Mathlib
+
+open Finset
+
+namespace ShaliziPhylo
+
+namespace MCMC
+
+variable {V : Type*} [Fintype V] [DecidableEq V]
+
+/-- A finite Markov kernel `P` with stationary distribution `π`. -/
+structure IsChain (P : V → V → ℝ) (π : V → ℝ) : Prop where
+  nonneg : ∀ x y, 0 ≤ P x y
+  row : ∀ x, ∑ y, P x y = 1
+  pi_nonneg : ∀ x, 0 ≤ π x
+  stat : ∀ y, ∑ x, π x * P x y = π y
+
+variable {P : V → V → ℝ} {π : V → ℝ}
+
+/-- Probability of staying inside `S` for `t` consecutive steps, starting from `x`. -/
+def stay (P : V → V → ℝ) (S : Finset V) : ℕ → V → ℝ
+  | 0, _ => 1
+  | (t + 1), x => ∑ y ∈ S, P x y * stay P S t y
+
+/-- Equilibrium flow out of `S`. -/
+noncomputable def flowOut (P : V → V → ℝ) (π : V → ℝ) (S : Finset V) : ℝ :=
+  ∑ x ∈ S, ∑ y ∈ Sᶜ, π x * P x y
+
+/-- Equilibrium flow into `S`. -/
+noncomputable def flowIn (P : V → V → ℝ) (π : V → ℝ) (S : Finset V) : ℝ :=
+  ∑ y ∈ S, ∑ x ∈ Sᶜ, π x * P x y
+
+/-! ### Basic properties -/
+
+lemma stay_nonneg (hC : IsChain P π) (S : Finset V) : ∀ t x, 0 ≤ stay P S t x := by
+  intro t
+  induction t with
+  | zero => intro x; simp [stay]
+  | succ t ih =>
+    intro x
+    exact Finset.sum_nonneg fun y _ => mul_nonneg (hC.nonneg x y) (ih y)
+
+lemma stay_le_one (hC : IsChain P π) (S : Finset V) : ∀ t x, stay P S t x ≤ 1 := by
+  intro t
+  induction t with
+  | zero => intro x; simp [stay]
+  | succ t ih =>
+    intro x
+    calc stay P S (t + 1) x = ∑ y ∈ S, P x y * stay P S t y := rfl
+      _ ≤ ∑ y ∈ S, P x y * 1 :=
+          Finset.sum_le_sum fun y _ => mul_le_mul_of_nonneg_left (ih y) (hC.nonneg x y)
+      _ = ∑ y ∈ S, P x y := by simp
+      _ ≤ ∑ y, P x y :=
+          Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ S)
+            (fun y _ _ => hC.nonneg x y)
+      _ = 1 := hC.row x
+
+lemma flowOut_nonneg (hC : IsChain P π) (S : Finset V) : 0 ≤ flowOut P π S :=
+  Finset.sum_nonneg fun x _ => Finset.sum_nonneg fun y _ =>
+    mul_nonneg (hC.pi_nonneg x) (hC.nonneg x y)
+
+lemma flowIn_nonneg (hC : IsChain P π) (S : Finset V) : 0 ≤ flowIn P π S :=
+  Finset.sum_nonneg fun y _ => Finset.sum_nonneg fun x _ =>
+    mul_nonneg (hC.pi_nonneg x) (hC.nonneg x y)
+
+/-- **Flow balance.**  At equilibrium, what leaves `S` returns to it. -/
+theorem flowIn_eq_flowOut (hC : IsChain P π) (S : Finset V) :
+    flowIn P π S = flowOut P π S := by
+  have hrow' : ∀ x, (∑ y ∈ S, π x * P x y) + (∑ y ∈ Sᶜ, π x * P x y) = π x := by
+    intro x
+    rw [Finset.sum_add_sum_compl, ← Finset.mul_sum, hC.row x, mul_one]
+  have hstat' : ∀ y, (∑ x ∈ S, π x * P x y) + (∑ x ∈ Sᶜ, π x * P x y) = π y := by
+    intro y
+    rw [Finset.sum_add_sum_compl, hC.stat y]
+  have h1 : ∑ y ∈ S, π y = (∑ y ∈ S, ∑ x ∈ S, π x * P x y) + flowIn P π S := by
+    unfold flowIn
+    rw [← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun y _ => (hstat' y).symm
+  have h2 : ∑ x ∈ S, π x = (∑ x ∈ S, ∑ y ∈ S, π x * P x y) + flowOut P π S := by
+    unfold flowOut
+    rw [← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun x _ => (hrow' x).symm
+  have hcomm : (∑ y ∈ S, ∑ x ∈ S, π x * P x y) = ∑ x ∈ S, ∑ y ∈ S, π x * P x y :=
+    Finset.sum_comm
+  rw [hcomm] at h1
+  linarith
+
+/-! ### The bottleneck bound -/
+
+/-- **Bottleneck survival bound.**  Starting from `π` restricted to `S`, the chain is still inside
+`S` after `t` steps with probability at least `1 - t · flow / π S`.  Hence escaping `S` takes at
+least about `π S / flow` steps.  No spectral theory and no reversibility are used — only
+stationarity. -/
+theorem survival_ge (hC : IsChain P π) (S : Finset V) (t : ℕ) :
+    (∑ x ∈ S, π x) - t * flowOut P π S ≤ ∑ x ∈ S, π x * stay P S t x := by
+  induction t with
+  | zero => simp [stay]
+  | succ t ih =>
+    have hstat' : ∀ y, (∑ x ∈ S, π x * P x y) = π y - ∑ x ∈ Sᶜ, π x * P x y := by
+      intro y
+      have : (∑ x ∈ S, π x * P x y) + (∑ x ∈ Sᶜ, π x * P x y) = π y := by
+        rw [Finset.sum_add_sum_compl, hC.stat y]
+      linarith
+    -- one step of the recursion, with the loss written explicitly
+    have key : ∑ x ∈ S, π x * stay P S (t + 1) x
+        = (∑ y ∈ S, π y * stay P S t y)
+          - ∑ y ∈ S, (∑ x ∈ Sᶜ, π x * P x y) * stay P S t y := by
+      have e1 : ∑ x ∈ S, π x * stay P S (t + 1) x
+          = ∑ y ∈ S, (∑ x ∈ S, π x * P x y) * stay P S t y := by
+        have step1 : ∑ x ∈ S, π x * stay P S (t + 1) x
+            = ∑ x ∈ S, ∑ y ∈ S, π x * P x y * stay P S t y := by
+          refine Finset.sum_congr rfl fun x _ => ?_
+          rw [show stay P S (t + 1) x = ∑ y ∈ S, P x y * stay P S t y from rfl, Finset.mul_sum]
+          exact Finset.sum_congr rfl fun y _ => by ring
+        rw [step1, Finset.sum_comm]
+        exact Finset.sum_congr rfl fun y _ => by rw [Finset.sum_mul]
+      rw [e1, ← Finset.sum_sub_distrib]
+      refine Finset.sum_congr rfl fun y _ => ?_
+      rw [hstat' y]
+      ring
+    -- the loss is at most the total outward flow
+    have hloss : ∑ y ∈ S, (∑ x ∈ Sᶜ, π x * P x y) * stay P S t y ≤ flowIn P π S := by
+      unfold flowIn
+      refine Finset.sum_le_sum fun y _ => ?_
+      have hnn : 0 ≤ ∑ x ∈ Sᶜ, π x * P x y :=
+        Finset.sum_nonneg fun x _ => mul_nonneg (hC.pi_nonneg x) (hC.nonneg x y)
+      calc (∑ x ∈ Sᶜ, π x * P x y) * stay P S t y
+          ≤ (∑ x ∈ Sᶜ, π x * P x y) * 1 :=
+            mul_le_mul_of_nonneg_left (stay_le_one hC S t y) hnn
+        _ = ∑ x ∈ Sᶜ, π x * P x y := mul_one _
+    rw [flowIn_eq_flowOut hC S] at hloss
+    rw [key]
+    push_cast
+    linarith
+
+/-- The same bound as a survival *probability*, starting from `π` conditioned on `S`. -/
+theorem survival_prob_ge (hC : IsChain P π) (S : Finset V) (hS : 0 < ∑ x ∈ S, π x) (t : ℕ) :
+    1 - t * (flowOut P π S / ∑ x ∈ S, π x)
+      ≤ (∑ x ∈ S, π x * stay P S t x) / (∑ x ∈ S, π x) := by
+  rw [le_div_iff₀ hS,
+    show (1 - t * (flowOut P π S / ∑ x ∈ S, π x)) * (∑ x ∈ S, π x)
+        = (∑ x ∈ S, π x) - t * flowOut P π S from by field_simp]
+  exact survival_ge hC S t
+
+/-! ### Locality: any acceptance rule on a fixed proposal graph -/
+
+/-- Inner boundary of `S`: the states in `S` that have a proposal neighbour outside `S`. -/
+def bdry (nbhd : V → Finset V) (S : Finset V) : Finset V :=
+  S.filter (fun x => ¬ nbhd x ⊆ S)
+
+/-- **Locality bound.**  If the kernel only moves along the proposal graph, the equilibrium flow
+out of `S` is at most the stationary mass of the inner boundary of `S`.  The right-hand side does
+not mention `P`, so this holds simultaneously for every Metropolis–Hastings chain built on that
+proposal graph, whatever its acceptance rule. -/
+theorem flowOut_le_bdry (hC : IsChain P π) {nbhd : V → Finset V}
+    (hloc : ∀ x y, P x y ≠ 0 → y ∈ nbhd x) (S : Finset V) :
+    flowOut P π S ≤ ∑ x ∈ bdry nbhd S, π x := by
+  have hterm : ∀ x ∈ S, (∑ y ∈ Sᶜ, π x * P x y)
+      ≤ if x ∈ bdry nbhd S then π x else 0 := by
+    intro x hx
+    by_cases hb : x ∈ bdry nbhd S
+    · rw [if_pos hb]
+      calc ∑ y ∈ Sᶜ, π x * P x y = π x * ∑ y ∈ Sᶜ, P x y := by rw [Finset.mul_sum]
+        _ ≤ π x * 1 := by
+            refine mul_le_mul_of_nonneg_left ?_ (hC.pi_nonneg x)
+            calc ∑ y ∈ Sᶜ, P x y ≤ ∑ y, P x y :=
+                  Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
+                    (fun y _ _ => hC.nonneg x y)
+              _ = 1 := hC.row x
+        _ = π x := mul_one _
+    · rw [if_neg hb]
+      have hsub : nbhd x ⊆ S := by
+        by_contra hc
+        exact hb (Finset.mem_filter.2 ⟨hx, hc⟩)
+      refine le_of_eq (Finset.sum_eq_zero fun y hy => ?_)
+      have hyS : y ∉ S := by simpa using (Finset.mem_compl.1 hy)
+      have : P x y = 0 := by
+        by_contra hne
+        exact hyS (hsub (hloc x y hne))
+      rw [this, mul_zero]
+  calc flowOut P π S ≤ ∑ x ∈ S, if x ∈ bdry nbhd S then π x else 0 :=
+        Finset.sum_le_sum hterm
+    _ = ∑ x ∈ bdry nbhd S, π x := by
+        rw [Finset.sum_ite_mem]
+        congr 1
+        exact Finset.inter_eq_right.2 (Finset.filter_subset _ _)
+
+/-! ### The landscape form -/
+
+/-- `π x = exp (-(n · a x)) / Z`: the posterior written through the per-site profile deficit `a`.
+`Δ` is the depth of the basin `S` (it contains a state with deficit at most `Δ`) and `B` is the
+pass height (every boundary state has deficit at least `B`). -/
+theorem bdry_ratio_le {a : V → ℝ} {n Z : ℝ} (hZ : 0 < Z) (hn : 0 ≤ n)
+    (hpi : ∀ x, π x = Real.exp (-(n * a x)) / Z) (nbhd : V → Finset V) (S : Finset V)
+    {Δ B : ℝ} (x₀ : V) (hx₀ : x₀ ∈ S) (hΔ : a x₀ ≤ Δ)
+    (hB : ∀ x ∈ bdry nbhd S, B ≤ a x) :
+    (∑ x ∈ bdry nbhd S, π x) / (∑ x ∈ S, π x)
+      ≤ (bdry nbhd S).card * Real.exp (-(n * (B - Δ))) := by
+  have hpos : ∀ x, 0 < π x := fun x => by rw [hpi x]; positivity
+  have hden : Real.exp (-(n * Δ)) / Z ≤ ∑ x ∈ S, π x := by
+    calc Real.exp (-(n * Δ)) / Z ≤ π x₀ := by
+          rw [hpi x₀]
+          refine div_le_div_of_nonneg_right ?_ hZ.le
+          exact Real.exp_le_exp.2 (by nlinarith)
+      _ ≤ ∑ x ∈ S, π x :=
+          Finset.single_le_sum (fun x _ => (hpos x).le) hx₀
+  have hnum : (∑ x ∈ bdry nbhd S, π x)
+      ≤ (bdry nbhd S).card * (Real.exp (-(n * B)) / Z) := by
+    calc ∑ x ∈ bdry nbhd S, π x ≤ ∑ _x ∈ bdry nbhd S, Real.exp (-(n * B)) / Z := by
+          refine Finset.sum_le_sum fun x hx => ?_
+          rw [hpi x]
+          refine div_le_div_of_nonneg_right ?_ hZ.le
+          exact Real.exp_le_exp.2 (by nlinarith [hB x hx])
+      _ = (bdry nbhd S).card * (Real.exp (-(n * B)) / Z) := by
+          rw [Finset.sum_const, nsmul_eq_mul]
+  have hd : 0 < Real.exp (-(n * Δ)) / Z := by positivity
+  rw [div_le_iff₀ (lt_of_lt_of_le hd hden)]
+  calc ∑ x ∈ bdry nbhd S, π x ≤ (bdry nbhd S).card * (Real.exp (-(n * B)) / Z) := hnum
+    _ = (bdry nbhd S).card * Real.exp (-(n * (B - Δ))) * (Real.exp (-(n * Δ)) / Z) := by
+        rw [show -(n * B) = -(n * (B - Δ)) + -(n * Δ) by ring, Real.exp_add]
+        ring
+    _ ≤ (bdry nbhd S).card * Real.exp (-(n * (B - Δ))) * ∑ x ∈ S, π x := by
+        refine mul_le_mul_of_nonneg_left hden ?_
+        positivity
+
+/-! ### Strategies -/
+
+/-- **Trapping bound for any local chain.**  Starting from the posterior restricted to the basin
+`S`, the chain is still trapped in `S` after `t` steps with probability at least
+`1 - t · |∂S| · exp (-(n (B - Δ)))`.  So escaping takes `t ≳ exp (n (B - Δ)) / |∂S|` steps.
+
+Note what the hypotheses do *not* include: any condition on the acceptance rule.  The bound holds
+for every kernel supported on the proposal graph, so tuning proposal weights or acceptance
+probabilities cannot remove the obstruction.  Only changing the graph, or changing `π`, can. -/
+theorem trapping_local (hC : IsChain P π) {nbhd : V → Finset V}
+    (hloc : ∀ x y, P x y ≠ 0 → y ∈ nbhd x) (S : Finset V) {a : V → ℝ} {n Z : ℝ}
+    (hZ : 0 < Z) (hn : 0 ≤ n) (hpi : ∀ x, π x = Real.exp (-(n * a x)) / Z)
+    {Δ B : ℝ} (x₀ : V) (hx₀ : x₀ ∈ S) (hΔ : a x₀ ≤ Δ)
+    (hB : ∀ x ∈ bdry nbhd S, B ≤ a x) (t : ℕ) :
+    1 - t * ((bdry nbhd S).card * Real.exp (-(n * (B - Δ))))
+      ≤ (∑ x ∈ S, π x * stay P S t x) / (∑ x ∈ S, π x) := by
+  have hpos : ∀ x, 0 < π x := fun x => by rw [hpi x]; positivity
+  have hS : 0 < ∑ x ∈ S, π x :=
+    lt_of_lt_of_le (hpos x₀) (Finset.single_le_sum (fun x _ => (hpos x).le) hx₀)
+  have hratio : flowOut P π S / (∑ x ∈ S, π x)
+      ≤ (bdry nbhd S).card * Real.exp (-(n * (B - Δ))) := by
+    calc flowOut P π S / (∑ x ∈ S, π x)
+        ≤ (∑ x ∈ bdry nbhd S, π x) / (∑ x ∈ S, π x) :=
+          div_le_div_of_nonneg_right (flowOut_le_bdry hC hloc S) hS.le
+      _ ≤ (bdry nbhd S).card * Real.exp (-(n * (B - Δ))) :=
+          bdry_ratio_le hZ hn hpi nbhd S x₀ hx₀ hΔ hB
+  refine le_trans ?_ (survival_prob_ge hC S hS t)
+  have ht : (0:ℝ) ≤ t := Nat.cast_nonneg t
+  nlinarith [hratio, ht]
+
+/-- **Tempering.**  Replacing the posterior by its `β`-th power, i.e. `a ↦ β • a`, multiplies the
+trapping exponent by `β`.  Under site dependence with inflation `T` the choice `β = 1/T` is the
+same one that repairs calibration (`Mixing.lean`): one correction, both pathologies. -/
+theorem trapping_tempered (hC : IsChain P π) {nbhd : V → Finset V}
+    (hloc : ∀ x y, P x y ≠ 0 → y ∈ nbhd x) (S : Finset V) {a : V → ℝ} {n Z β : ℝ}
+    (hZ : 0 < Z) (hn : 0 ≤ n) (hβ : 0 ≤ β)
+    (hpi : ∀ x, π x = Real.exp (-(n * (β * a x))) / Z)
+    {Δ B : ℝ} (x₀ : V) (hx₀ : x₀ ∈ S) (hΔ : a x₀ ≤ Δ)
+    (hB : ∀ x ∈ bdry nbhd S, B ≤ a x) (t : ℕ) :
+    1 - t * ((bdry nbhd S).card * Real.exp (-(n * β * (B - Δ))))
+      ≤ (∑ x ∈ S, π x * stay P S t x) / (∑ x ∈ S, π x) := by
+  have h := trapping_local hC hloc S hZ (by positivity : (0:ℝ) ≤ n * β)
+    (a := a) (n := n * β) (by
+      intro x
+      rw [hpi x]
+      congr 2
+      ring) x₀ hx₀ hΔ hB t
+  exact h
+
+/-- **Ideal global sampler.**  For an independence sampler that proposes from `π` itself, the flow
+across any cut is `π S · π Sᶜ`, so the trapping certificate reduces to `t ≳ 1 / π Sᶜ` and carries
+no factor `exp (n ·)` at all.  The exponential obstruction comes from *locality* of the proposals,
+not from the shape of the posterior. -/
+theorem flowOut_indep (hind : ∀ x y, P x y = π y) (S : Finset V) :
+    flowOut P π S = (∑ x ∈ S, π x) * ∑ y ∈ Sᶜ, π y := by
+  unfold flowOut
+  simp_rw [hind]
+  rw [Finset.sum_mul_sum]
+
+/-! ### Upper bounds: escape guarantees
+
+The bounds above are all lower bounds on escape time.  Here is the matching positive direction: a
+*uniform* one-step escape rate gives geometric escape, with no reference to the landscape at all.
+The point of the section is `modeJump_escape`: a sampler whose global proposal `q` covers the
+target (`c·π ≤ q ≤ C·π`) escapes every set at a rate carrying no factor `exp (n ·)`, so it
+converts the question "does mode jumping work?" into "how well does `q` cover `π`?".
+-/
+
+/-- `P` leaves `S` with probability at least `δ` from every state of `S`. -/
+def EscapeRate (P : V → V → ℝ) (S : Finset V) (δ : ℝ) : Prop :=
+  ∀ x ∈ S, ∑ y ∈ S, P x y ≤ 1 - δ
+
+/-- Reformulation: it is enough to bound the outward one-step mass from below. -/
+theorem escapeRate_of_out_ge (hC : IsChain P π) (S : Finset V) {δ : ℝ}
+    (h : ∀ x ∈ S, δ ≤ ∑ y ∈ Sᶜ, P x y) : EscapeRate P S δ := by
+  intro x hx
+  have hsplit : (∑ y ∈ S, P x y) + (∑ y ∈ Sᶜ, P x y) = 1 := by
+    rw [Finset.sum_add_sum_compl, hC.row x]
+  linarith [h x hx]
+
+/-- **Geometric escape.**  A uniform escape rate `δ` makes the survival probability decay like
+`(1 - δ)^t`, so escaping takes `O(1/δ)` steps. -/
+theorem stay_le_pow (hC : IsChain P π) (S : Finset V) {δ : ℝ} (hesc : EscapeRate P S δ) :
+    ∀ t, ∀ x ∈ S, stay P S t x ≤ (1 - δ) ^ t := by
+  intro t
+  induction t with
+  | zero => intro x _; simp [stay]
+  | succ t ih =>
+    intro x hx
+    have hδ1 : 0 ≤ 1 - δ := by
+      have h0 : 0 ≤ ∑ y ∈ S, P x y :=
+        Finset.sum_nonneg fun y _ => hC.nonneg x y
+      linarith [hesc x hx]
+    calc stay P S (t + 1) x = ∑ y ∈ S, P x y * stay P S t y := rfl
+      _ ≤ ∑ y ∈ S, P x y * (1 - δ) ^ t :=
+          Finset.sum_le_sum fun y hy =>
+            mul_le_mul_of_nonneg_left (ih y hy) (hC.nonneg x y)
+      _ = (∑ y ∈ S, P x y) * (1 - δ) ^ t := by rw [Finset.sum_mul]
+      _ ≤ (1 - δ) * (1 - δ) ^ t :=
+          mul_le_mul_of_nonneg_right (hesc x hx) (by positivity)
+      _ = (1 - δ) ^ (t + 1) := by ring
+
+lemma pow_le_exp_neg {δ : ℝ} (h0 : 0 ≤ δ) (h1 : δ ≤ 1) (t : ℕ) :
+    (1 - δ) ^ t ≤ Real.exp (-(t * δ)) := by
+  have hb : (1 - δ) ≤ Real.exp (-δ) := by
+    have := Real.add_one_le_exp (-δ); linarith
+  induction t with
+  | zero => simp
+  | succ t ih =>
+    calc (1 - δ) ^ (t + 1) = (1 - δ) ^ t * (1 - δ) := by ring
+      _ ≤ Real.exp (-(t * δ)) * Real.exp (-δ) :=
+          mul_le_mul ih hb (by linarith) (Real.exp_pos _).le
+      _ = Real.exp (-((t + 1 : ℕ) * δ)) := by
+          rw [← Real.exp_add]; congr 1; push_cast; ring
+
+/-- Survival probability from `π` conditioned on `S`, under a uniform escape rate. -/
+theorem survival_prob_le (hC : IsChain P π) (S : Finset V) (hS : 0 < ∑ x ∈ S, π x)
+    {δ : ℝ} (hesc : EscapeRate P S δ) (t : ℕ) :
+    (∑ x ∈ S, π x * stay P S t x) / (∑ x ∈ S, π x) ≤ (1 - δ) ^ t := by
+  rw [div_le_iff₀ hS]
+  calc ∑ x ∈ S, π x * stay P S t x ≤ ∑ x ∈ S, π x * (1 - δ) ^ t :=
+        Finset.sum_le_sum fun x hx =>
+          mul_le_mul_of_nonneg_left (stay_le_pow hC S hesc t x hx) (hC.pi_nonneg x)
+    _ = (1 - δ) ^ t * ∑ x ∈ S, π x := by
+          rw [Finset.mul_sum]
+          exact Finset.sum_congr rfl fun x _ => by ring
+
+/-- **Covering proposal.**  Suppose the kernel dominates, by a factor `r`, a Metropolis
+independence sampler with global proposal `q`, and `q` covers the target: `c·π ≤ q ≤ C·π`.  Then
+the escape rate from any `S` is at least `r · (c²/C) · π Sᶜ`.  Nothing here depends on the
+landscape, so no `exp (n ·)` appears: the whole cost of a global move is the covering ratio. -/
+theorem escapeRate_covering (hC : IsChain P π) {q : V → ℝ} {c C r : ℝ}
+    (hc : 0 < c) (hcC : c ≤ C) (hr : 0 ≤ r) (hπ : ∀ x, 0 < π x)
+    (hlo : ∀ y, c * π y ≤ q y) (hhi : ∀ y, q y ≤ C * π y)
+    (hP : ∀ x y, x ≠ y → r * (q y * min 1 (π y * q x / (π x * q y))) ≤ P x y)
+    (S : Finset V) :
+    EscapeRate P S (r * (c ^ 2 / C) * ∑ y ∈ Sᶜ, π y) := by
+  have hC0 : 0 < C := lt_of_lt_of_le hc hcC
+  have hq : ∀ y, 0 < q y := fun y => lt_of_lt_of_le (mul_pos hc (hπ y)) (hlo y)
+  refine escapeRate_of_out_ge hC S fun x hx => ?_
+  have hpt : ∀ y ∈ Sᶜ, r * (c ^ 2 / C) * π y ≤ P x y := by
+    intro y hy
+    have hne : x ≠ y := fun h => by
+      rw [h] at hx; exact (Finset.mem_compl.1 hy) hx
+    have hratio : c / C ≤ π y * q x / (π x * q y) := by
+      rw [div_le_div_iff₀ hC0 (mul_pos (hπ x) (hq y))]
+      have h1 : c * (π x * q y) ≤ c * (π x * (C * π y)) := by
+        calc c * (π x * q y) = (c * π x) * q y := by ring
+          _ ≤ (c * π x) * (C * π y) :=
+              mul_le_mul_of_nonneg_left (hhi y) (mul_nonneg hc.le (hπ x).le)
+          _ = c * (π x * (C * π y)) := by ring
+      have h2 : c * (π x * (C * π y)) ≤ π y * q x * C := by
+        calc c * (π x * (C * π y)) = (c * π x) * (C * π y) := by ring
+          _ ≤ q x * (C * π y) :=
+              mul_le_mul_of_nonneg_right (hlo x) (mul_nonneg hC0.le (hπ y).le)
+          _ = π y * q x * C := by ring
+      linarith
+    have hmin : c / C ≤ min 1 (π y * q x / (π x * q y)) :=
+      le_min ((div_le_one hC0).2 hcC) hratio
+    have hinner : c ^ 2 / C * π y ≤ q y * min 1 (π y * q x / (π x * q y)) := by
+      calc c ^ 2 / C * π y = (c * π y) * (c / C) := by ring
+        _ ≤ q y * min 1 (π y * q x / (π x * q y)) :=
+            mul_le_mul (hlo y) hmin (div_nonneg hc.le hC0.le) (hq y).le
+    calc r * (c ^ 2 / C) * π y = r * (c ^ 2 / C * π y) := by ring
+      _ ≤ r * (q y * min 1 (π y * q x / (π x * q y))) :=
+          mul_le_mul_of_nonneg_left hinner hr
+      _ ≤ P x y := hP x y hne
+  calc r * (c ^ 2 / C) * ∑ y ∈ Sᶜ, π y
+      = ∑ y ∈ Sᶜ, r * (c ^ 2 / C) * π y := by rw [Finset.mul_sum]
+    _ ≤ ∑ y ∈ Sᶜ, P x y := Finset.sum_le_sum hpt
+
+/-- **Escape guarantee for a mode-jumping sampler.**  Combining the two previous results: if with
+probability `r` the chain proposes from a global distribution covering the target, it leaves any
+set `S` geometrically at rate `δ = r · (c²/C) · π Sᶜ`, so it escapes in `O(1/δ)` steps — a bound
+with no `exp (n ·)` factor, in contrast with `trapping_local`.
+
+The covering constants are where the difficulty now lives: `C/c²` is the price of an imperfect
+global proposal, and for a variational/SBN proposal it is exactly a measure of how well the
+approximation covers the posterior. -/
+theorem modeJump_escape (hC : IsChain P π) {q : V → ℝ} {c C r : ℝ}
+    (hc : 0 < c) (hcC : c ≤ C) (hr : 0 ≤ r) (hπ : ∀ x, 0 < π x)
+    (hlo : ∀ y, c * π y ≤ q y) (hhi : ∀ y, q y ≤ C * π y)
+    (hP : ∀ x y, x ≠ y → r * (q y * min 1 (π y * q x / (π x * q y))) ≤ P x y)
+    (S : Finset V) (hS : 0 < ∑ x ∈ S, π x) (t : ℕ) :
+    (∑ x ∈ S, π x * stay P S t x) / (∑ x ∈ S, π x)
+      ≤ (1 - r * (c ^ 2 / C) * ∑ y ∈ Sᶜ, π y) ^ t :=
+  survival_prob_le hC S hS
+    (escapeRate_covering hC hc hcC hr hπ hlo hhi hP S) t
+
+end MCMC
+
+end ShaliziPhylo

@@ -1,0 +1,147 @@
+# ShaliziPhylo
+
+A Lean 4 + Mathlib formalization of posterior topological consistency and effective
+information in Bayesian phylogenetics. The sites may be dependent and the substitution model
+may be misspecified. The approach follows Shalizi (2009), *Dynamics of Bayesian updating with
+dependent data and misspecified models*.
+
+No `sorry`. The headline results depend only on `propext`, `Classical.choice` and `Quot.sound`
+(see the `#print axioms` lines in `ShaliziPhylo.lean`).
+
+## Build
+
+Standard route (downloads a prebuilt Mathlib):
+
+    lake exe cache get
+    lake build
+
+`lean-toolchain` and `lakefile.toml` pin the toolchain and Mathlib revision, so the build is
+reproducible. `build.sh` is an offline alternative that reuses an existing Mathlib build in a
+sibling directory; it is specific to the author's machine and is not needed.
+
+## Status
+
+This is exploratory work, not a paper. The Lean statements are machine-checked and `sorry`-free,
+but what they mean for practice is argued informally in the prose below and has not been validated
+on simulated or real data. Attributions to the literature are from memory and should be checked
+before being relied on. See *Modelling choices* at the end for what the formal statements do and
+do not assume.
+
+## Map of results
+
+| File | Result | Corresponds to |
+|---|---|---|
+| `Integrated.lean` | `tendsto_log_evidence`: `(1/t) log ∫e^{f_t}dμ → -h*` | Shalizi Lemma 3 and the matching upper bound |
+| | `post_tendsto_zero`: `Π_t(A) → 0` when `ess inf_A h > h*` | Shalizi Thm 3 |
+| | `tendsto_log_post`: `(1/t) log Π_t(A) → -(h(A) - h*)` | Shalizi Thm 4 |
+| | `post_concentrates` | posterior concentration |
+| `Patterns.lean` | `loglik_eq_mul_sum_empFreq` | pattern sufficiency |
+| | `uniformAEP_of_empFreq` | Shalizi Assumptions 3 and 5 hold for any site process whose pattern frequencies converge |
+| `Consistency.lean` | `empFreq_tendsto_ae` | strong law under lag-`D` dependence (Etemadi SLLN on `D+1` residue classes) |
+| | **`topological_consistency`** | **Theorem 1**: a.s. consistency under `D`-dependence and misspecification |
+| | `topological_rate` | Theorem 1, exact exponential rate |
+| | `topological_consistency_robust` | Theorem 1, misspecification radius `‖p*-p₀‖₁ < κ/(2L)` |
+| `Dependence.lean` | `integral_sq_sum_centered_le` | variance inflation `≤ (2D+1)` |
+| | **`integral_sum_sq_empFreq_le`** | **Theorem 2**: `E‖p̂ₙ-p*‖₂² ≤ (2D+1)(1-1/K)/n` |
+| | **`topology_error_bound`** | Theorem 2: `P(topology error) ≤ 4(2D+1)(K-1)L²/(nΔ²)` |
+| | `topology_error_bound_nucleotide` / `_aminoAcid` / `_threeDi` | blocks of `m` characters: `K = 4^N`, `20^N`, `20^N`; factor `2m-1` |
+
+### Beyond finite-range dependence: correlation decay (`Mixing.lean`)
+
+`CorrDecay Pr Y c` says that for every function `g`, the covariance of `g` at two sites `k` apart is
+at most `c k · Var g` (a ρ-mixing-type condition). The factor `2D+1` is replaced by the long-run
+inflation `inflation c n = c 0 + 2 ∑_{1≤k<n} c k ≤ T`.
+
+| Result | Statement |
+|---|---|
+| `LagIndep.corrDecay`, `inflation_lagProfile_le` | lag-`D` independence is a special case, with `T = 2D+1` |
+| `integral_sq_sum_centered_le_of_corrDecay` | `E[(∑ (g(Yᵢ)-Eg))²] ≤ n · inflation · Var g` |
+| `ae_tendsto_avg_of_var_le` | strong law from a linear variance bound, without independence (geometric subsequences, Borel–Cantelli) |
+| `empFreq_tendsto_ae_of_corrDecay` | a.s. convergence of pattern frequencies |
+| **`topological_consistency_of_corrDecay`**, `topological_rate_of_corrDecay` | **Theorem 1** under correlation decay |
+| **`integral_sum_sq_empFreq_le_of_corrDecay`** | **Theorem 2**: `E‖p̂ₙ-p*‖₂² ≤ T(1-1/K)/n` |
+| `topology_error_bound_of_corrDecay` | `P(topology error) ≤ 4T(K-1)L²/(nΔ²)` |
+
+### Integrating over the alignment and the model (`Integration.lean`)
+
+`w τ a` is the joint weight `π(τ,a)·p(S | τ,a)`, with `a` ranging over (alignment, model) pairs.
+Compare `integratedPost w τ ∝ ∑ a, w τ a` with `plugPost w a₀ τ ∝ w τ a₀`, and write
+`condNuis w a₀ τ = p(Â,M̂ | S,τ)`.
+
+| Result | Statement |
+|---|---|
+| `plugPost_eq_tilt` | the plug-in posterior *is* the integrated posterior tilted by `condNuis` |
+| **`logOdds_shift`** | **exact**: plug-in log-odds = integrated log-odds + log-ratio of `condNuis`. The two agree on `τ` vs `τ'` iff the chosen alignment and model are equally plausible under both |
+| `tvDist_tilt_le` | tilting by a weight spanning `[a,b]` moves a distribution by at most `(√b−√a)/(√b+√a)` in TV (sharp) |
+| `tvDist_tilt_le_tanh` | the same bound as `tanh (Ω/4)` when the span is a factor `exp Ω` |
+| **`abs_cladeProb_sub_le`** | **every** clade probability moves by at most `tanh (Ω/4)`, uniformly over clades |
+| `mixVar_eq` | law of total variance for the branch-length mixture: `Var_int = E[within] + Var[between]` |
+| `within_le_mixVar` | the plug-in reports only the within term, understating uncertainty by exactly `Var[between]` |
+| `abs_mixMean_sub_le` | the branch-length mean shift is at most `(1 − v a₀)·D`; it does not shrink with more sites |
+
+The contrast is the point: the topology has a *safety margin* (it only moves once `Ω` is large
+enough to overcome the margin), while branch lengths shift continuously and their reported
+uncertainty is understated by a factor that does not vanish as sites accumulate.
+
+### MCMC on tree space (`MCMC.lean`)
+
+A finite kernel `P` with stationary distribution `π` in *landscape* form
+`π x = exp(−n·a x)/Z`, where `a x` is the per-site profile deficit (so `a = 0` at the optimum,
+`a τ = Δ τ` elsewhere). An elementary bottleneck argument, with no spectral theory: `stay` is
+written as a recursion on the killed kernel, so no path measure is needed.
+
+| Result | Statement |
+|---|---|
+| `flowIn_eq_flowOut` | equilibrium flow balance across a cut (needs stationarity only, not reversibility) |
+| **`survival_ge`** | `π S − t·flow ≤ ∑_{x∈S} π x · stay t x` — escaping `S` takes `≳ π S / flow` steps |
+| `survival_prob_ge` | the same as a survival probability from `π` conditioned on `S` |
+| **`flowOut_le_bdry`** | for any kernel supported on the proposal graph, `flow ≤ π(∂S)` — the bound never mentions `P` |
+| `bdry_ratio_le` | `π(∂S)/π(S) ≤ |∂S|·exp(−n(B−Δ))`, `B` the pass height, `Δ` the basin depth |
+| **`trapping_local`** | survival `≥ 1 − t·|∂S|·exp(−n(B−Δ))`, so escape needs `t ≳ exp(n(B−Δ))/|∂S|` |
+| `trapping_tempered` | tempering `a ↦ β·a` multiplies the exponent by `β` |
+| `flowOut_indep` | an ideal global sampler has `flow = π S · π Sᶜ`: no `exp(n·)` factor at all |
+
+**Bounding the strategies.** `trapping_local`'s hypotheses say nothing about the acceptance rule,
+so the bound holds simultaneously for *every* Metropolis–Hastings chain on a given proposal graph:
+
+| Strategy | What it changes | Effect on the bound |
+|---|---|---|
+| Any local MH (NNI/SPR) | — | `t ≳ exp(n(B−Δ))/\|∂S\|` |
+| Retuning proposals or acceptance | nothing in the bound | provably no help |
+| Tempering by `β` | `π` | exponent `× β`; with `β = 1/T` it is the same correction that repairs calibration |
+| Richer proposals (TBR, mode-jumping) | the graph | certificate collapses once a high-mass state gains a cross-edge |
+| Ideal global/independence sampler | the graph (complete) | `t ≳ 1/π(Sᶜ)`, no `n` dependence |
+
+**Escape guarantees (upper bounds).** The matching positive direction:
+
+| Result | Statement |
+|---|---|
+| `escapeRate_of_out_ge` | a uniform lower bound on outward one-step mass gives an escape rate |
+| **`stay_le_pow`** | a uniform escape rate `δ` makes survival decay as `(1−δ)^t` — escape in `O(1/δ)` steps |
+| `survival_prob_le`, `pow_le_exp_neg` | the same from `π` conditioned on `S`, and `(1−δ)^t ≤ exp(−tδ)` |
+| **`escapeRate_covering`** | if the kernel dominates by a factor `r` a Metropolis independence sampler whose proposal covers the target (`c·π ≤ q ≤ C·π`), the escape rate is `≥ r·(c²/C)·π(Sᶜ)` |
+| **`modeJump_escape`** | hence survival `≤ (1 − r·(c²/C)·π(Sᶜ))^t` — geometric escape with **no** `exp(n·)` factor |
+
+So the difficulty moves from the landscape to the covering ratio `C/c²`, which is the price of an
+imperfect global proposal and, for a variational/SBN proposal, a direct measure of how well the
+approximation covers the posterior. The theorem converts "does mode jumping work?" into "how well
+does `q` cover `π`?" — the right reduction, but not a free lunch.
+
+The reading: the exponential obstruction comes from *locality of the proposals*, not from the
+shape of the posterior, and concentration is what builds the barrier — so the regime where
+inference is statistically sharpest is the one where a local chain mixes worst.
+
+## Modelling choices
+
+- Shalizi's sieve `G_t` is taken to be the whole parameter space. This works because the
+  finite-pattern likelihood converges *uniformly* in the parameter, so his Assumptions 5–7 hold
+  automatically.
+- Dependence is pairwise lag-`D` independence with a common marginal. Blocks of `m` characters
+  that are independent across blocks give `D = m - 1` (`BlockIndep.lagIndep`).
+- The prior `μ` is any finite measure on any measurable parameter space. Branch-length
+  compactness enters only through the bound `|log P θ x| ≤ L`.
+- Essential infima are handled via the predicate `IsEssInf`. `exists_isEssInf` shows they exist
+  for bounded functions.
+- Theorem 2 is a Chebyshev-type bound, so it scales as `1/n` rather than exponentially, and
+  `K = |Σ|^N` makes it loose when there are many taxa. The *ratio* `2D+1` between the
+  dependent and independent cases is the effective-information statement.
