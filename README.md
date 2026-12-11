@@ -188,6 +188,50 @@ They say when a chain is stuck, not that one has converged. `π S` is not estima
 run, which is why the rate form is the usable one. `WallRegular` is a hypothesis, not a theorem.
 And they are silent on continuous-parameter mixing, which is exactly what HMC improved.
 
+## Using the bound on a real run: `scripts/escape_time.py`
+
+Instantiates `escape_time_ge_of_mixture` from what a finished BEAST or MrBayes
+run already reports. Stdlib Python only.
+
+    python scripts/escape_time.py --branch-lengths run.log --column branch.contested \
+        --window 0.005 --slide-weight 15 --jump-weight 3 --other-weight 30 \
+        --jump-accept 1e-9 --generations 100000000 --ess 400 --chains 4 --temp 0.1
+
+Inputs, all of them things you have: posterior samples of the contested internal
+branch length (BEAST `.log`, MrBayes `.p`, or plain text), the slide operator's
+window `w`, the configured operator weights, an acceptance-rate bound for the
+jump operator, and optionally the within-topology ESS and the MC³ settings.
+
+It reports the escape rate `ws * pi(tube w) + wj * A`, hence a lower bound of
+`1 / rate` iterations before the chain can leave its current topology. Note that
+`pi(S)` cancels, so you never need the basin's posterior mass — which matters,
+because a trapped run cannot estimate it.
+
+Two figures are given and the difference is the point:
+
+* **Certified** — the empirical `pi(branch < w)`, distribution-free. When no
+  sample falls below `w` the rule of three caps it at `3/n`, so **from `n`
+  posterior samples you cannot certify an escape time beyond about `n/3`
+  iterations** however frozen the chain really is. That is the same
+  "`pi(S)` is unknowable from a trapped run" problem in another guise.
+* **Extrapolated** — a gamma fit to the branch posterior, extrapolated to `w`.
+  Model-based, not a bound, but it goes far past the `3/n` floor. Where mass does
+  exist near zero the two agree to three digits, which is a useful check on the
+  fit.
+
+It also prints the tuning ceiling (doubling `w` at most halves the time — linear,
+never exponential), the MC³ effect using MrBayes's own `Heat = 1/(1 + T*(ID-1))`,
+and whether `surv_le_pow_block`'s hypothesis holds, i.e. whether the figure is a
+two-sided estimate or only a floor.
+
+Worked example, a well-supported node (10,000 samples, mean branch 0.05, `w` =
+0.005): no sample below `w`, so the certified bound saturates at 10,667
+iterations, while the fitted tail gives `pi(tube) = 5.6e-9` and a bound of
+5.5e8 iterations — about 76 hours at 2,000 it/s — with the slide term carrying
+97% of it and the bound reported as tight because the within-topology
+autocorrelation time is far shorter. A weakly supported node from the same
+script escapes in 8 iterations, and the run says so.
+
 ## Modelling choices
 
 - Shalizi's sieve `G_t` is taken to be the whole parameter space. This works because the
