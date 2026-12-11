@@ -5,6 +5,7 @@ import ShaliziPhylo.Dependence
 import ShaliziPhylo.Mixing
 import ShaliziPhylo.Integration
 import ShaliziPhylo.MCMC
+import ShaliziPhylo.TreeSpace
 
 /-! Axiom audit of the headline results (no `sorryAx` should appear). -/
 #print axioms ShaliziPhylo.tendsto_log_evidence
@@ -46,3 +47,24 @@ import ShaliziPhylo.MCMC
 #print axioms ShaliziPhylo.MCMC.pow_le_exp_neg
 #print axioms ShaliziPhylo.MCMC.escapeRate_covering
 #print axioms ShaliziPhylo.MCMC.modeJump_escape
+
+/-! Tree-space escape times on the real state space (`TreeSpace.lean`). -/
+#print axioms ShaliziPhylo.flowIn_eq_flowOut
+#print axioms ShaliziPhylo.surv_succ
+#print axioms ShaliziPhylo.survMass_ge
+#print axioms ShaliziPhylo.le_mul_flowOut_of_survMass_eq_zero
+#print axioms ShaliziPhylo.flowOut_le_eps
+#print axioms ShaliziPhylo.flowOut_le_wall
+#print axioms ShaliziPhylo.flowOut_le_wall_mul
+#print axioms ShaliziPhylo.escape_time_ge_of_wall
+#print axioms ShaliziPhylo.not_exists_uniform_escape
+#print axioms ShaliziPhylo.surv_le_pow
+#print axioms ShaliziPhylo.killIter_compl_eq_zero
+#print axioms ShaliziPhylo.killIter_add
+#print axioms ShaliziPhylo.surv_le_pow_block
+#print axioms ShaliziPhylo.lintegral_finsetSum
+#print axioms ShaliziPhylo.flowOut_le_sum
+#print axioms ShaliziPhylo.flowOut_le_two
+#print axioms ShaliziPhylo.escape_time_ge_of_mixture
+#print axioms ShaliziPhylo.measurable_topo
+#print axioms ShaliziPhylo.measurableSet_topoCut

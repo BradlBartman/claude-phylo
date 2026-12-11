@@ -131,6 +131,63 @@ The reading: the exponential obstruction comes from *locality of the proposals*,
 shape of the posterior, and concentration is what builds the barrier — so the regime where
 inference is statistically sharpest is the one where a local chain mixes worst.
 
+### Escape times on the real state space (`TreeSpace.lean`)
+
+`MCMC.lean` above is a finite idealization: `V` is a topology set with everything else integrated
+out, `π` is assumed to have the landscape form `π x = exp(-n * a x)/Z`, and the boundary of a cut
+is combinatorial. `TreeSpace.lean` drops all three. The state space is
+
+    TreeState T F = Σ τ : T, F τ
+
+a topology `τ` together with the node heights and continuous parameters `F τ` that live on it --
+for BEAST, ranked rooted topologies with node heights, clock rates, substitution and demographic
+parameters; for MrBayes, unrooted topologies with branch lengths and model parameters. Nothing is
+integrated out. Cuts are `topoCut A = topo ⁻¹' A`, "the topology lies in `A`". The chain is a
+`Kernel X X` with `Kernel.Invariant`: stationarity only, no reversibility, no landscape form, and
+**no asymptotic parameter `n`** -- the bounds are ratios of posterior masses, which is what a run
+can estimate.
+
+| Result | Statement |
+|---|---|
+| `flowIn_eq_flowOut` | flow balance across a measurable cut, from stationarity alone |
+| `killIter`, `surv` | the killed chain as an iterated `Kernel` composition, so measurability is free |
+| **`survMass_ge`** | `π S ≤ survMass t + t * flowOut` — escape needs `t ≳ π S / flowOut` |
+| `le_mul_flowOut_of_survMass_eq_zero` | the contrapositive: certain escape by `t` forces `π S ≤ t * flowOut` |
+| **`flowOut_le_eps`** | `flowOut ≤ ε * π S + π {x ∈ S : P x Sᶜ > ε}` — **no locality assumption at all**, so it covers a proposal that can change topology from anywhere with small probability; the finite theory's combinatorial boundary is the case `ε = 0` |
+| `WallConfined`, `flowOut_le_wall` | a height-crossing proposal can only leave from the tube around the wall `{hᵢ = hⱼ}` (a zero-length internal branch), and then `flowOut ≤ π(S ∩ W)`, a bound that never mentions `P` |
+| `WallRegular` | the tube's mass grows at most linearly, `π(tube w) ≤ C * w`. Mathlib has no co-area formula, so this is a *named hypothesis* whose constant `C` is the posterior density of the critical internal branch at zero — readable off a completed run |
+| **`flowOut_le_wall_mul`** | **the tuning ceiling**: escape rate `≤ C * w`. Widening the proposal window buys escape *linearly*, never exponentially |
+| `escape_time_ge_of_wall` | hence `π S ≤ t * (C * w)`: halving the window doubles the time |
+| **`not_exists_uniform_escape`** | for a height-crossing proposal the one-step escape probability is *exactly zero* at states far from the wall, so no uniform `δ > 0` exists. A no-go, not a proof weakness |
+| `surv_le_pow` | the positive direction: a uniform one-step survival bound `r` gives `surv t ≤ r ^ t` — available for a jump proposal, provably unavailable for a slide |
+| `killIter_add`, `killIter_compl_eq_zero` | semigroup law and support of the killed chain |
+| **`surv_le_pow_block`** | geometric escape over **blocks** of `k` steps. This is the two-sided result: a per-step uniform bound fails for a slide, but over `k` steps -- long enough for the heights and parameters to re-equilibrate within the topology -- escape is uniformly bounded, and survival after `m` blocks is `≤ r ^ m`. The hypothesis is measurable: `k` is the within-topology autocorrelation time, which every BEAST and MrBayes log reports as an ESS |
+| `lintegral_finsetSum`, `flowOut_le_sum`, `flowOut_le_two` | flow decomposes along the operator list -- the sum over the table a BEAST XML or MrBayes `mcmcp` block configures |
+| **`escape_time_ge_of_mixture`** | **the assembled bound**: for a slide operator of weight `ws` confined to the width-`w` tube plus a jump operator of weight `wj` with escape mass `≤ A`, certain escape by `t` forces `π S ≤ t * (ws * (C * w) + wj * (A * π S))` |
+| `measurable_topo`, `measurableSet_topoCut` | the concrete sigma-type space supports all of the above |
+
+**What this says to a BEAST or MrBayes user.** Expected iterations to leave the current topology
+are at least `1 / (ws * C * w + wj * A)`, where `C` is the posterior density of the contested
+internal branch at zero. So **topological mixing is governed by the posterior density of short
+internal branches** -- if that node's posterior excludes zero length, the chain is topologically
+frozen, and the bound says by how much. People already plot those posteriors; this says they are
+the mixing diagnostic.
+
+Two consequences for the two programs:
+
+* BEAST X's HMC applies to the continuous coordinates, and topology is discrete, so the topology
+  proposal graph is unchanged and `escape_time_ge_of_mixture` is untouched by it. What HMC *does*
+  do is make `surv_le_pow_block`'s hypothesis hold, which makes the lower bound **tight** rather
+  than merely one-sided.
+* MrBayes's Metropolis coupling has `Heat = 1 / (1 + T * (ID - 1))` (`src/mcmc.c`). That heat is
+  the `β` of `MCMC.trapping_tempered`: four chains at `T = 0.1` reduce the barrier exponent by
+  23%. Tempering shaves a constant fraction off an exponent; it does not remove it.
+
+**What these bounds cannot do.** They are *lower* bounds on escape time -- hardness certificates.
+They say when a chain is stuck, not that one has converged. `π S` is not estimable from a trapped
+run, which is why the rate form is the usable one. `WallRegular` is a hypothesis, not a theorem.
+And they are silent on continuous-parameter mixing, which is exactly what HMC improved.
+
 ## Modelling choices
 
 - Shalizi's sieve `G_t` is taken to be the whole parameter space. This works because the
@@ -142,6 +199,10 @@ inference is statistically sharpest is the one where a local chain mixes worst.
   compactness enters only through the bound `|log P θ x| ≤ L`.
 - Essential infima are handled via the predicate `IsEssInf`. `exists_isEssInf` shows they exist
   for bounded functions.
+- `MCMC.lean`'s state space is finite and its `π` has the landscape form
+  `π x = exp(-n * a x)/Z`; it is a finite idealization of what a sampler runs.
+  `TreeSpace.lean` is the version without those assumptions, on the real state space, and is
+  what to cite when the claim is about BEAST or MrBayes specifically.
 - Theorem 2 is a Chebyshev-type bound, so it scales as `1/n` rather than exponentially, and
   `K = |Σ|^N` makes it loose when there are many taxa. The *ratio* `2D+1` between the
   dependent and independent cases is the effective-information statement.
