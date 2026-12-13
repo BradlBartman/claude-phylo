@@ -68,3 +68,12 @@ import ShaliziPhylo.TreeSpace
 #print axioms ShaliziPhylo.escape_time_ge_of_mixture
 #print axioms ShaliziPhylo.measurable_topo
 #print axioms ShaliziPhylo.measurableSet_topoCut
+
+-- Fixes prompted by Redelings & Suchard (2005), BAli-Phy (2006, 2021)
+#print axioms ShaliziPhylo.tilt_odds_le
+#print axioms ShaliziPhylo.tilt_le_of_odds
+#print axioms ShaliziPhylo.geomProfile_nonneg
+#print axioms ShaliziPhylo.geom_range_le
+#print axioms ShaliziPhylo.inflation_geomProfile_le
+#print axioms ShaliziPhylo.one_le_inflation_geom
+#print axioms ShaliziPhylo.integral_sum_sq_empFreq_le_loci

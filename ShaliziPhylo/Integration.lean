@@ -237,6 +237,71 @@ theorem tvDist_tilt_le_tanh {p r : T → ℝ} (hp : ∀ τ, 0 ≤ p τ) (hp1 : �
     show Real.exp (-(Ω / 4)) = 1 / Real.exp (Ω / 4) by rw [Real.exp_neg]; ring]
   field_simp
 
+/-! ### The sharp form: the tilt moves log-odds, not probabilities
+
+`tvDist_tilt_le_tanh` is the worst case over all base distributions, attained only when the event
+has baseline probability `1/(1 + exp (Ω/2))`.  For an event away from that point it is far from
+tight, and for the alignment-and-model integration it is close to vacuous: real analyses show
+log-odds shifts of several nats (Redelings & Suchard 2005, Table 2, report a partition moving from
+`PP = 0.553` to `PP = 0.998`, a shift of 2.63 on log₁₀ odds, i.e. `Ω ≥ 6.1`), and `tanh (6.1/4)`
+is already `0.91`, which forbids almost nothing.
+
+The sharp statement is that tilting multiplies the *odds* of every event by at most `exp Ω`.  That
+stays informative however large `Ω` is, as long as the event is not near even odds, and it is
+essentially exact on the published numbers above. -/
+
+/-- **Odds form of the tilting bound, cross-multiplied.**  A tilt whose weight spans a factor
+`exp Ω` multiplies the odds of every event by at most `exp Ω`.
+
+Stated without division so that it needs no positivity side conditions on the denominators;
+`tilt_le_of_odds` below turns it into an explicit bound on the tilted probability. -/
+theorem tilt_odds_le [DecidableEq T] {p r : T → ℝ} (hp : ∀ τ, 0 ≤ p τ) (hp1 : ∑ τ, p τ = 1)
+    {a Ω : ℝ} (ha : 0 < a) (hab : ∀ τ, a ≤ r τ ∧ r τ ≤ a * Real.exp Ω) (A : Finset T) :
+    (∑ τ ∈ A, p τ * r τ) * (∑ τ ∈ Aᶜ, p τ)
+      ≤ Real.exp Ω * ((∑ τ ∈ A, p τ) * (∑ τ ∈ Aᶜ, p τ * r τ)) := by
+  have hAc : 0 ≤ ∑ τ ∈ Aᶜ, p τ := Finset.sum_nonneg fun τ _ => hp τ
+  have hA : 0 ≤ ∑ τ ∈ A, p τ := Finset.sum_nonneg fun τ _ => hp τ
+  -- on `A` the weight is at most `a * exp Ω`; on `Aᶜ` it is at least `a`
+  have hup : (∑ τ ∈ A, p τ * r τ) ≤ a * Real.exp Ω * ∑ τ ∈ A, p τ := by
+    rw [Finset.mul_sum]
+    exact Finset.sum_le_sum fun τ _ =>
+      mul_le_mul_of_nonneg_left (hab τ).2 (hp τ) |>.trans_eq (by ring)
+  have hlo : a * (∑ τ ∈ Aᶜ, p τ) ≤ ∑ τ ∈ Aᶜ, p τ * r τ := by
+    rw [Finset.mul_sum]
+    exact Finset.sum_le_sum fun τ _ =>
+      (mul_le_mul_of_nonneg_left (hab τ).1 (hp τ)).trans_eq' (by ring)
+  calc (∑ τ ∈ A, p τ * r τ) * (∑ τ ∈ Aᶜ, p τ)
+      ≤ (a * Real.exp Ω * ∑ τ ∈ A, p τ) * (∑ τ ∈ Aᶜ, p τ) :=
+        mul_le_mul_of_nonneg_right hup hAc
+    _ = Real.exp Ω * ((∑ τ ∈ A, p τ) * (a * ∑ τ ∈ Aᶜ, p τ)) := by ring
+    _ ≤ Real.exp Ω * ((∑ τ ∈ A, p τ) * (∑ τ ∈ Aᶜ, p τ * r τ)) :=
+        mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hlo hA) (Real.exp_pos _).le
+
+/-- **The odds bound as a bound on the tilted probability.**  If an event has baseline probability
+`q` and the tilt weight spans a factor `exp Ω`, the tilted probability is at most
+`q e^Ω / (q e^Ω + 1 - q)`.
+
+This is the form to use in practice.  It is sharp, and unlike `tanh (Ω/4)` it stays well below `1`
+for an event whose baseline probability is small, which is exactly the regime of a contested clade
+under alignment uncertainty. -/
+theorem tilt_le_of_odds [DecidableEq T] {p r : T → ℝ} (hp : ∀ τ, 0 ≤ p τ) (hp1 : ∑ τ, p τ = 1)
+    {a Ω : ℝ} (ha : 0 < a) (hab : ∀ τ, a ≤ r τ ∧ r τ ≤ a * Real.exp Ω) (A : Finset T)
+    (hpos : 0 < ∑ σ, p σ * r σ) :
+    (∑ τ ∈ A, tilt p r τ) * ((∑ τ ∈ A, p τ) * Real.exp Ω + (∑ τ ∈ Aᶜ, p τ))
+      ≤ Real.exp Ω * (∑ τ ∈ A, p τ) := by
+  have hsplit : ∑ τ ∈ Aᶜ, p τ * r τ + ∑ τ ∈ A, p τ * r τ = ∑ σ, p σ * r σ :=
+    Finset.sum_compl_add_sum A _
+  have htiltA : ∑ τ ∈ A, tilt p r τ = (∑ τ ∈ A, p τ * r τ) / ∑ σ, p σ * r σ := by
+    unfold tilt; rw [Finset.sum_div]
+  have key := tilt_odds_le hp hp1 ha hab A
+  rw [htiltA, div_mul_eq_mul_div, div_le_iff₀ hpos, ← hsplit]
+  have hring :
+      Real.exp Ω * (∑ τ ∈ A, p τ) * ((∑ τ ∈ Aᶜ, p τ * r τ) + ∑ τ ∈ A, p τ * r τ)
+        - (∑ τ ∈ A, p τ * r τ) * ((∑ τ ∈ A, p τ) * Real.exp Ω + ∑ τ ∈ Aᶜ, p τ)
+      = Real.exp Ω * ((∑ τ ∈ A, p τ) * (∑ τ ∈ Aᶜ, p τ * r τ))
+        - (∑ τ ∈ A, p τ * r τ) * (∑ τ ∈ Aᶜ, p τ) := by ring
+  linarith [key, hring]
+
 end Tilt
 
 /-! ### Topology: integrating over the alignment and the model -/

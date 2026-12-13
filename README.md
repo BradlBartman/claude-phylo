@@ -503,3 +503,86 @@ tube mass replaced by a tail integral.
 - Theorem 2 is a Chebyshev-type bound, so it scales as `1/n` rather than exponentially, and
   `K = |Σ|^N` makes it loose when there are many taxa. The *ratio* `2D+1` between the
   dependent and independent cases is the effective-information statement.
+
+## Fixes prompted by the BAli-Phy papers
+
+Three papers on joint alignment-and-phylogeny estimation — Redelings & Suchard
+(2005), and the BAli-Phy software papers — identify three real defects in the
+bounds here. All three fixes are formalized and `sorry`-free.
+
+### 1. Integration: `tanh(Ω/4)` is vacuous on real data
+
+`tvDist_tilt_le_tanh` bounds the movement of a clade probability under
+integration over alignment and model by `tanh(Ω/4)`, where `exp Ω` is the range
+of the tilt weight. That is the **worst case over all baseline probabilities**,
+attained only at `p = 1/(1 + exp(Ω/2))`.
+
+Redelings & Suchard (2005), Table 2 gives the numbers. Going from a fixed
+ClustalW alignment to joint estimation moves a partition from `PP = 0.553` to
+`0.998`, and the MAP topology from `0.308` to `0.996` — log-odds shifts of 6.00
+and 6.33 nat. Since `logOdds_shift` gives `|shift| ≤ Ω`, the data force
+`Ω ≥ 6.327`. At that `Ω`, `tanh(Ω/4) = 0.919`:
+
+| baseline PP | odds bound permits | `tanh(Ω/4)` permits |
+|---|---|---|
+| 0.010 | 0.850 | 0.929 |
+| 0.100 | 0.984 | **1.000** |
+| 0.308 | 0.996 | **1.000** |
+| 0.553 | 0.999 | **1.000** |
+
+The `tanh` bound permits *certainty* for any clade starting above `PP = 0.081`.
+It forbids nothing in the regime anyone cares about.
+
+**Fix:** `tilt_odds_le` and `tilt_le_of_odds` in `Integration.lean`. The tilt
+multiplies the **odds** of every event by at most `exp Ω`, so
+
+`P_w(A) ≤ p e^Ω / (p e^Ω + 1 − p)`, `p = P(A)`.
+
+This is sharp, it implies the `tanh` bound (which is its maximum over `p`), and
+it never permits certainty from a baseline below 1. Both rows of Table 2 sit
+just inside it (0.998 against a cap of 0.9986; 0.996 against 0.9960).
+
+`scripts/odds_bound.py` reproduces the table above.
+
+*A test that does not work:* calibrating `Ω` on one clade and predicting another.
+A single observed shift gives only a **lower** bound on `Ω`, since `Ω` is the
+global range of the weight. Calibrating on the partition row gives `Ω = 6.00` and
+then "fails" on the MAP row — a defect of the test, not of the theorem.
+
+### 2. Mixing: an indel process is not lag-`D`
+
+The affine-gap pairwise HMMs that put a prior on alignments couple **every** pair
+of columns: the correlation decays geometrically in separation but never reaches
+zero. So `LagIndep Pr Y D` holds for no `D`, and nothing in `Dependence.lean`
+applies to a joint alignment-and-tree model.
+
+**Fix:** `geomProfile`, `geom_range_le`, `inflation_geomProfile_le` and
+`one_le_inflation_geom` in `Mixing.lean`. `CorrDecay` with profile `ρ^k` gives
+variance inflation `T ≤ 1 + 2/(1 − ρ)`, hence effective sample size
+`n(1 − ρ)/(3 − ρ)`. (The sharp constant is `(1 + ρ)/(1 − ρ)`; the extra 2 is
+immaterial as `ρ → 1`, where both behave like `2/(1 − ρ)`.) `CorrDecay` was
+already the hypothesis of `topology_error_bound_of_corrDecay`, so the existing
+consistency and rate theorems now cover geometrically mixing sites.
+
+### 3. Dependence: what it does and does not cover
+
+`LagIndep` is satisfied by **concatenated loci** — each locus a block, `D = m−1`
+— which is the dependence that matters for multi-locus data under incomplete
+lineage sorting. Made explicit:
+
+**`integral_sum_sq_empFreq_le_loci`**: `L` loci of `m` sites each give `n = L·m`
+sites but `E‖p̂ₙ − p*‖₂² ≤ 2(1 − 1/K)/L`. **The `m` cancels.** Sequencing each
+locus more deeply buys nothing once loci are internally dependent; only adding
+loci helps. This is the formal version of "the unit of information is the gene,
+not the base pair."
+
+### A scope limit none of these fixes removes
+
+`Dependence.lean`, `Mixing.lean` and `Patterns.lean` all take a site process
+`Y : ℕ → Ω → α` as given, which presupposes a **fixed alignment**. When the
+alignment is itself a random variable the columns — and their number — are
+random, and "the empirical frequency of site pattern `x`" is not a statistic of
+the observed data at all: the data are unaligned sequences. The pattern
+sufficiency confirmed empirically against MrBayes above was verified under a
+substitution-only model with no indel process, which is exactly the case where
+the presupposition holds. Nothing here is stated for the joint model.

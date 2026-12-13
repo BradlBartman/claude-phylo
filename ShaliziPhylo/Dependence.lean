@@ -15,6 +15,23 @@ across blocks satisfy this with `D = m - 1` (`BlockIndep.lagIndep`).
 * Alphabet instances: site patterns on `N` taxa over nucleotides (`4^N` patterns), amino acids
   and Foldseek 3Di states (`20^N` patterns), for blocks of `m` dependent characters
   (factor `2m - 1`).
+
+**Scope.**  `LagIndep` says sites separated by more than `D` are *exactly* independent.  That is
+satisfied by concatenated loci -- each locus a block, `D = m - 1` -- which is what
+`integral_sum_sq_empFreq_le_loci` below is about, and it is the dependence that matters for
+multi-locus datasets under incomplete lineage sorting.
+
+It is **not** satisfied by an indel process.  The affine-gap pairwise HMMs of Redelings & Suchard
+(2005), behind BAli-Phy, couple every pair of columns with correlation decaying geometrically but
+never reaching zero, so no `D` works and nothing in this file applies to a joint
+alignment-and-phylogeny model.  Use `Mixing.geomProfile` and `Mixing.inflation_geomProfile_le`
+there instead.
+
+A deeper limitation applies to this file, `Patterns.lean` and `Mixing.lean` alike: all three take a
+site process `Y : ℕ → Ω → α` as given, which presupposes a fixed alignment.  When the alignment is
+itself a random variable the columns -- and their number -- are random, and "the empirical
+frequency of site pattern `x`" is not a statistic of the observed data at all, since the data are
+unaligned sequences.  Nothing here is stated for that case.
 -/
 import ShaliziPhylo.Consistency
 
@@ -304,6 +321,43 @@ lemma measurable_sum_sq_empFreq (n : ℕ) :
   exact (measurable_const.mul (Finset.measurable_sum _ fun i _ =>
     (measurable_of_countable (fun y : α => if y = x then (1 : ℝ) else 0)).comp (hY i))).sub_const _
     |>.pow_const 2
+
+/-- **Concatenation: the rate is set by the number of loci, not the number of sites.**
+
+`L` loci of `m` sites each, independent across loci, give `n = L * m` sites, but
+
+`E ‖p̂ₙ - p*‖₂² ≤ (2m - 1)(1 - 1/K)/(L m) ≤ 2 (1 - 1/K)/L`.
+
+The `m` cancels.  Sequencing each locus more deeply buys nothing once the loci are long enough to
+be internally dependent; only adding loci helps.  This is the formal version of the familiar point
+that under incomplete lineage sorting the unit of information is the gene, not the base pair. -/
+theorem integral_sum_sq_empFreq_le_loci {Y : ℕ → Ω → α} (hY : ∀ i, Measurable (Y i))
+    (hid : ∀ i, IdentDistrib (Y i) (Y 0) Pr Pr) {m L : ℕ} (hm : 0 < m) (hL : 0 < L)
+    (hblk : BlockIndep Pr Y m) :
+    ∫ ω, ∑ x, (empFreq (fun i => Y i ω) (L * m) x - trueLaw Pr Y x) ^ 2 ∂Pr
+      ≤ 2 * (1 - 1 / (Fintype.card α : ℝ)) / L := by
+  have hc : (0:ℝ) ≤ 1 - 1 / (Fintype.card α : ℝ) := by
+    rcases Nat.eq_zero_or_pos (Fintype.card α) with h | h
+    · rw [h]; norm_num
+    · have h1 : (1:ℝ) ≤ (Fintype.card α : ℝ) := by exact_mod_cast h
+      have : 1 / (Fintype.card α : ℝ) ≤ 1 := by rw [div_le_one (by linarith)]; linarith
+      linarith
+  have hLr : (0:ℝ) < L := by exact_mod_cast hL
+  have hmr : (0:ℝ) < m := by exact_mod_cast hm
+  have h := integral_sum_sq_empFreq_le hY hid (BlockIndep.lagIndep hm hblk)
+    (n := L * m) (by positivity)
+  refine h.trans ?_
+  have h1 : (1:ℕ) ≤ m := hm
+  have hcast : ((m - 1 : ℕ) : ℝ) = (m : ℝ) - 1 := by
+    rw [Nat.cast_sub h1, Nat.cast_one]
+  rw [hcast]
+  push_cast
+  rw [div_le_iff₀ (by positivity : (0:ℝ) < (L:ℝ) * (m:ℝ))]
+  have hre : 2 * (1 - 1 / (Fintype.card α : ℝ)) / (L:ℝ) * ((L:ℝ) * (m:ℝ))
+      = 2 * (1 - 1 / (Fintype.card α : ℝ)) * (m:ℝ) := by
+    field_simp
+  rw [hre]
+  nlinarith [hc, hmr]
 
 /-- **Theorem 2 (topology-selection form).**  Let `θ†` beat every parameter outside the topology
 class `A` by per-site expected log-likelihood margin `Δ > 0` under the true marginal law.  Under

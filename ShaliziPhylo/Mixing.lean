@@ -73,6 +73,64 @@ lemma inflation_lagProfile_le (D n : ℕ) : inflation (lagProfile D) n ≤ 2 * D
     exact_mod_cast (this.trans (by omega))
   linarith
 
+/-! ### Geometric mixing: the profile an indel process actually has
+
+A lag-`D` profile is the wrong model for an indel process.  The affine-gap pairwise HMMs that
+Redelings & Suchard (2005) use to put a prior on alignments -- the model behind BAli-Phy -- couple
+*every* pair of columns: the correlation between two columns decays geometrically in their
+separation but never becomes exactly zero.  So `LagIndep` fails for every `D`, and with it every
+theorem in `Dependence.lean`.  `CorrDecay` with a geometric profile is the hypothesis such a
+process does satisfy, and it still yields a finite variance inflation. -/
+
+/-- The correlation profile of a geometrically mixing process, such as a hidden Markov chain. -/
+def geomProfile (ρ : ℝ) : ℕ → ℝ := fun k => ρ ^ k
+
+lemma geomProfile_nonneg {ρ : ℝ} (hρ : 0 ≤ ρ) (k : ℕ) : 0 ≤ geomProfile ρ k := pow_nonneg hρ k
+
+/-- Partial geometric sums are bounded by `(1 - ρ)⁻¹`. -/
+lemma geom_range_le {ρ : ℝ} (h0 : 0 ≤ ρ) (h1 : ρ < 1) (m : ℕ) :
+    ∑ k ∈ Finset.range m, ρ ^ k ≤ (1 - ρ)⁻¹ := by
+  have hlt : (0:ℝ) < 1 - ρ := by linarith
+  rw [geom_sum_eq (by linarith : ρ ≠ 1)]
+  have heq : (ρ ^ m - 1) / (ρ - 1) = (1 - ρ ^ m) / (1 - ρ) := by
+    rw [← neg_sub ρ 1, ← neg_sub (ρ ^ m) 1, neg_div_neg_eq]
+  rw [heq, div_le_iff₀ hlt]
+  have hinv : (1 - ρ)⁻¹ * (1 - ρ) = 1 := inv_mul_cancel₀ (ne_of_gt hlt)
+  nlinarith [pow_nonneg h0 m, hinv]
+
+/-- **Geometric mixing gives a finite variance inflation.**  With correlations decaying like `ρ^k`
+the long-run inflation is at most `1 + 2/(1 - ρ)`, so the effective sample size is at least
+`n (1 - ρ)/(3 - ρ)`.
+
+The sharp constant is `(1 + ρ)/(1 - ρ)`; the extra `2` here comes from bounding the tail sum by the
+whole geometric series rather than by its shifted version, and is kept because it costs nothing in
+the regime that matters (`ρ` close to `1`, where both behave like `2/(1 - ρ)`). -/
+lemma inflation_geomProfile_le {ρ : ℝ} (h0 : 0 ≤ ρ) (h1 : ρ < 1) (n : ℕ) :
+    inflation (geomProfile ρ) n ≤ 1 + 2 / (1 - ρ) := by
+  have hlt : (0:ℝ) < 1 - ρ := by linarith
+  have hsub : ∑ k ∈ Finset.Ico 1 n, geomProfile ρ k ≤ ∑ k ∈ Finset.range n, ρ ^ k := by
+    rw [Finset.range_eq_Ico]
+    exact Finset.sum_le_sum_of_subset_of_nonneg
+      (Finset.Ico_subset_Ico (by omega) le_rfl)
+      (fun k _ _ => pow_nonneg h0 k)
+  have hg := geom_range_le h0 h1 n
+  have h0' : geomProfile ρ 0 = 1 := by simp [geomProfile]
+  unfold inflation
+  rw [h0', div_eq_mul_inv]
+  linarith
+
+/-- The inflation factor is at least `1`: dependence can only cost information, never create it.
+With `inflation_geomProfile_le` this pins the effective sample size `n / T` into
+`[n (1 - ρ)/(3 - ρ), n]`. -/
+lemma one_le_inflation_geom {ρ : ℝ} (h0 : 0 ≤ ρ) (n : ℕ) :
+    1 ≤ inflation (geomProfile ρ) n := by
+  have hnn : 0 ≤ ∑ k ∈ Finset.Ico 1 n, geomProfile ρ k :=
+    Finset.sum_nonneg fun k _ => geomProfile_nonneg h0 k
+  have h0' : geomProfile ρ 0 = 1 := by simp [geomProfile]
+  unfold inflation
+  rw [h0']
+  linarith
+
 /-! ### Variance inflation under correlation decay -/
 
 lemma sum_profile_le (c : ℕ → ℝ) (hc : ∀ k, 0 ≤ c k) {n i : ℕ} (hi : i < n) :
