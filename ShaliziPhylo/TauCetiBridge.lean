@@ -133,4 +133,62 @@ theorem bottleneckRatioOf_eq {P : V → V → ℝ} {π : V → ℝ} (hP : ∀ x 
   rw [show ((↑A : Set V))ᶜ = (↑(Aᶜ) : Set V) by simp]
   exact compProd_prod_real hP hπ hrow A Aᶜ
 
+/-- The full integral against `toMeasure`, as a finite weighted sum. -/
+lemma lintegral_toMeasure (π : V → ℝ) (f : V → ℝ≥0∞) :
+    ∫⁻ a, f a ∂(toMeasure π) = ∑ x, ENNReal.ofReal (π x) * f x := by
+  rw [← setLIntegral_univ,
+    show (Set.univ : Set V) = (↑(Finset.univ : Finset V) : Set V) by simp,
+    setLIntegral_toMeasure]
+
+/-- **Stationarity in the kernel idiom.**  `IsChain.stat` says `∑ₓ π x · P x y = π y`; this is the
+same fact as `Measure.bind (toMeasure π) (toKernel P) = toMeasure π`, which is what Tau Ceti's
+theorems ask for.  Every set here is the coercion of a `Finset`, because `V` is a `Fintype`. -/
+theorem invariant_toKernel {P : V → V → ℝ} {π : V → ℝ} (hC : MCMC.IsChain P π) :
+    (toKernel P).Invariant (toMeasure π) := by
+  classical
+  have hP := hC.nonneg
+  have hπ := hC.pi_nonneg
+  refine Measure.ext fun s _ => ?_
+  obtain ⟨A, rfl⟩ : ∃ A : Finset V, s = (↑A : Set V) :=
+    ⟨Finset.univ.filter (fun x => x ∈ s), by ext x; simp⟩
+  rw [Measure.bind_apply A.measurableSet (Kernel.measurable _).aemeasurable]
+  simp only [toKernel_apply]
+  rw [lintegral_toMeasure, toMeasure_apply]
+  have hterm : ∀ x : V, ENNReal.ofReal (π x) * ∑ y ∈ A, ENNReal.ofReal (P x y)
+      = ENNReal.ofReal (∑ y ∈ A, π x * P x y) := by
+    intro x
+    rw [← ENNReal.ofReal_sum_of_nonneg (fun y _ => hP x y), ← ENNReal.ofReal_mul (hπ x),
+      Finset.mul_sum]
+  rw [Finset.sum_congr rfl fun x _ => hterm x,
+    ← ENNReal.ofReal_sum_of_nonneg
+      (fun x _ => Finset.sum_nonneg fun y _ => mul_nonneg (hπ x) (hP x y)),
+    Finset.sum_comm]
+  rw [Finset.sum_congr rfl fun y _ => hC.stat y,
+    ENNReal.ofReal_sum_of_nonneg (fun y _ => hπ y)]
+
+/-- **End to end: a flow bound on a barrier is a mixing-time lower bound.**
+
+`MCMC.lean` bounds `flowOut P π A`, the equilibrium flow out of a region of tree space.  This turns
+such a bound into `t_mix(ε) ≥ ⌈(1/2 - ε)/b⌉` by way of Tau Ceti's
+`ceil_sub_div_le_mixingTime_of_bottleneckRatioOf_le`, which takes a single set rather than the
+infimum `Φ⋆` -- so the conclusion is not weakened to triviality when some *other* region of tree
+space mixes freely.  Nothing in the statement mentions kernels or measures: the bridge is
+internal. -/
+theorem mixingTime_ge_of_flowOut_le {P : V → V → ℝ} {π : V → ℝ} (hC : MCMC.IsChain P π)
+    (hsum : ∑ x, π x = 1) {A : Finset V} {b : ℝ}
+    (h₀ : 0 < ∑ x ∈ A, π x) (h₁ : (∑ x ∈ A, π x) ≤ 1 / 2)
+    (hb : MCMC.flowOut P π A / ∑ x ∈ A, π x ≤ b) (ε : ℝ) :
+    (⌈(1 / 2 - ε) / b⌉₊ : ℕ∞) ≤ (toKernel P).mixingTime (toMeasure π) ε := by
+  have hmk : IsMarkovKernel (toKernel P) := isMarkovKernel_toKernel hC.nonneg hC.row
+  have hprob : IsProbabilityMeasure (toMeasure π) := by
+    constructor
+    rw [show (Set.univ : Set V) = (↑(Finset.univ : Finset V) : Set V) by simp, toMeasure_apply,
+      ← ENNReal.ofReal_sum_of_nonneg (fun x _ => hC.pi_nonneg x), hsum, ENNReal.ofReal_one]
+  have hreal : (toMeasure π).real (↑A : Set V) = ∑ x ∈ A, π x :=
+    toMeasure_real π hC.pi_nonneg A
+  refine Kernel.ceil_sub_div_le_mixingTime_of_bottleneckRatioOf_le (invariant_toKernel hC)
+    (by rw [hreal]; exact h₀) (by rw [hreal]; exact h₁) ?_ ε
+  rw [bottleneckRatioOf_eq hC.nonneg hC.pi_nonneg hC.row A]
+  exact hb
+
 end ShaliziPhylo.Bridge

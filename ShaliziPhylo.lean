@@ -110,3 +110,6 @@ import ShaliziPhylo.TreeSpace
 #print axioms ShaliziPhylo.Bridge.setLIntegral_toMeasure
 #print axioms ShaliziPhylo.Bridge.compProd_prod_real
 #print axioms ShaliziPhylo.Bridge.bottleneckRatioOf_eq
+#print axioms ShaliziPhylo.Bridge.lintegral_toMeasure
+#print axioms ShaliziPhylo.Bridge.invariant_toKernel
+#print axioms ShaliziPhylo.Bridge.mixingTime_ge_of_flowOut_le

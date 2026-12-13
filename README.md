@@ -910,6 +910,9 @@ proofs free of measure theory. The bridge translates.
 | `setLIntegral_toMeasure` | `∫⁻ a in ↑A, f a ∂(toMeasure π) = ∑ x ∈ A, ofReal (π x) * f x` |
 | **`compProd_prod_real`** | the edge measure of a product: `(π ⊗ₘ κ).real (↑A ×ˢ ↑B) = ∑_{A} ∑_{B} π x · P x y` |
 | **`bottleneckRatioOf_eq`** | **`bottleneckRatioOf (toKernel P) (toMeasure π) ↑A = flowOut P π A / ∑_{A} π x`** |
+| `lintegral_toMeasure` | the full integral, as a finite weighted sum |
+| **`invariant_toKernel`** | **`IsChain.stat` is `Measure.bind (toMeasure π) (toKernel P) = toMeasure π`** |
+| **`mixingTime_ge_of_flowOut_le`** | **`t_mix(ε) ≥ ⌈(1/2 - ε)/b⌉` from `flowOut P π A / ∑_A π ≤ b`** |
 
 The last is the point. `MCMC.lean` bounds `flowOut P π S`, the equilibrium flow out of a region of
 tree space, and Tau Ceti's `bottleneckRatioOf` is defined through the composition measure
@@ -921,8 +924,22 @@ theorem, applied to barriers estimated here.
 Everything is stated for a `Finset` coerced to a `Set`, which both avoids a decidability
 hypothesis on set membership and matches the `Finset`-indexed `flowOut`.
 
-**Still open.** The mixing-time corollary itself needs `(toKernel P).Invariant (toMeasure π)` from
-`IsChain P π` -- stationarity in the kernel idiom -- which is not yet proved, so the final step
-from a flow bound to a mixing-time bound is assembled by hand rather than by a single theorem. And
-`MCMC.lean`'s own bottleneck machinery is kept rather than replaced: it is what the elementary
-arguments use, and the bridge makes the two agree rather than making either redundant.
+**The bound is end to end.** `invariant_toKernel` was the missing piece: `IsChain.stat`, which
+reads `∑ₓ π x · P x y = π y`, is the same fact as `Measure.bind (toMeasure π) (toKernel P) =
+toMeasure π`, which is the form Tau Ceti's theorems require. With it,
+`mixingTime_ge_of_flowOut_le` turns a bound on the equilibrium flow out of a region of tree space
+straight into `t_mix(ε) ≥ ⌈(1/2 - ε)/b⌉`, and nothing in its statement mentions kernels or
+measures -- the bridge is internal to the proof.
+
+It goes through Tau Ceti's `ceil_sub_div_le_mixingTime_of_bottleneckRatioOf_le`, which takes a
+**single set** rather than the infimum `Φ⋆`. That choice matters here: a phylogenetic barrier is a
+statement about one region of tree space, and a bound through `Φ⋆` would collapse to triviality
+whenever some *other* region mixes freely, which is exactly the situation in the near-star
+configurations above. Tau Ceti's own docstring makes the same point.
+
+The theorem needs `∑ₓ π x = 1` as a hypothesis, since `IsChain` carries non-negativity and
+stationarity but no normalization; the earlier results here never required it.
+
+`MCMC.lean`'s own bottleneck machinery is kept rather than replaced: the bridge makes the two agree
+rather than making either redundant, and the elementary arguments are what the phylogenetic
+results run on.
