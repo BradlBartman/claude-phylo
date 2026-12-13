@@ -447,6 +447,104 @@ theorem modeJump_escape (hC : IsChain P π) {q : V → ℝ} {c C r : ℝ}
   survival_prob_le hC S hS
     (escapeRate_covering hC hc hcC hr hπ hlo hhi hP S) t
 
+/-! ### Heat-bath (Gibbs) updates: escape without an acceptance penalty
+
+Two papers bracket this file's subject, and comparing them is instructive.
+
+*Štefankovič and Vigoda* (SIAM J. Discrete Math. **25** (2011) 1194-1211) prove that for
+homogeneous data on closely related species the **heat bath SPR** chain has mixing time at most
+`50 n`.  *Mossel and Vigoda* (Ann. Appl. Probab. **16** (2006) 2215-2234) prove that for data from
+a mixture of two 5-taxon trees the **Metropolis** NNI and SPR chains have mixing time at least
+`c exp (c N)` in the number of characters `N`.
+
+The obvious explanation -- branch length -- is not available.  Both assume short branches, and
+Štefankovič and Vigoda say so of the whole literature: all of these results require branch lengths
+small enough that only the dominant terms of the likelihood matter.  Two differences remain, and no
+paper varies one while holding the other fixed: the data (single tree versus mixture) and the
+operator (heat bath versus Metropolis, a distinction those authors draw explicitly).
+
+The operator half is expressible here.  Every lower bound above carries a Metropolis acceptance
+factor `min 1 (π y / π x)`, and that factor is what collapses in a deep basin.  A heat-bath update
+has no such factor: it resamples within an orbit in proportion to `π`, and always moves.  Its
+escape rate is a *weight share* rather than a *likelihood ratio*, which is why it survives where
+Metropolis does not.  In Štefankovič and Vigoda's setting the share is `≥ 1/(5n)`, giving escape in
+`O(n)` steps -- their `50 n`. -/
+
+/-- A partition of the state space into the orbits a heat-bath update resamples within.
+
+For heat bath SPR the orbit of a tree `T` is the set of trees obtained by regrafting one pruned
+subtree.  That set is the same for every tree in it, which is what `closed` says, and it is exactly
+what makes the update reversible: the normalizer is constant along an orbit. -/
+structure Orbits (orb : V → Finset V) : Prop where
+  mem_self : ∀ x, x ∈ orb x
+  closed : ∀ x y, y ∈ orb x → orb y = orb x
+
+/-- Orbit membership is symmetric. -/
+lemma Orbits.symm {orb : V → Finset V} (hO : Orbits orb) {x y : V} (h : y ∈ orb x) :
+    x ∈ orb y := by
+  rw [hO.closed x y h]; exact hO.mem_self x
+
+/-- The heat-bath (Gibbs) kernel: resample within the orbit in proportion to `π`.  There is no
+accept/reject step -- contrast the `min 1 (π y / π x)` in `modeJump_escape`. -/
+noncomputable def heatBath (π : V → ℝ) (orb : V → Finset V) : V → V → ℝ :=
+  fun x y => if y ∈ orb x then π y / ∑ z ∈ orb x, π z else 0
+
+/-- A heat-bath update is a Markov chain with stationary distribution `π`: it is reversible,
+because the orbit normalizer is constant along an orbit. -/
+theorem heatBath_isChain {orb : V → Finset V} (hO : Orbits orb) (hπ : ∀ x, 0 ≤ π x)
+    (hZ : ∀ x, 0 < ∑ z ∈ orb x, π z) : IsChain (heatBath π orb) π where
+  nonneg x y := by
+    unfold heatBath; split
+    · exact div_nonneg (hπ y) (hZ x).le
+    · exact le_rfl
+  row x := by
+    have hfil : (Finset.univ.filter (fun y => y ∈ orb x)) = orb x := by ext y; simp
+    unfold heatBath
+    rw [← Finset.sum_filter, hfil, ← Finset.sum_div, div_self (ne_of_gt (hZ x))]
+  pi_nonneg := hπ
+  stat y := by
+    have hfil : (Finset.univ.filter (fun x => y ∈ orb x)) = orb y := by
+      ext x
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+      exact ⟨fun h => hO.symm h, fun h => hO.symm h⟩
+    have hre : ∀ x, π x * (if y ∈ orb x then π y / ∑ z ∈ orb x, π z else 0)
+        = if y ∈ orb x then π x * π y / ∑ z ∈ orb x, π z else 0 := by
+      intro x; split <;> simp [mul_div_assoc]
+    unfold heatBath
+    simp only [hre]
+    rw [← Finset.sum_filter, hfil]
+    have hzz : ∀ x ∈ orb y, (∑ z ∈ orb x, π z) = ∑ z ∈ orb y, π z :=
+      fun x hx => by rw [hO.closed y x hx]
+    have hne : (∑ z ∈ orb y, π z) ≠ 0 := ne_of_gt (hZ y)
+    rw [Finset.sum_congr rfl (fun x hx => by rw [hzz x hx]), ← Finset.sum_div, ← Finset.sum_mul,
+      mul_comm, mul_div_assoc, div_self hne, mul_one]
+
+/-- **Heat-bath escape carries no acceptance penalty.**  The one-step escape probability from `S`
+is the share of `π`-weight that `Sᶜ` holds inside the current orbit.  No likelihood ratio appears,
+so a deep basin does not suppress it: what matters is only how much posterior mass lies outside
+`S` within reach of one resampling. -/
+theorem escapeRate_heatBath {orb : V → Finset V} (hO : Orbits orb) (hπ : ∀ x, 0 ≤ π x)
+    (hZ : ∀ x, 0 < ∑ z ∈ orb x, π z) (S : Finset V) {δ : ℝ}
+    (hδ : ∀ x ∈ S, δ * (∑ z ∈ orb x, π z) ≤ ∑ y ∈ orb x \ S, π y) :
+    EscapeRate (heatBath π orb) S δ := by
+  refine escapeRate_of_out_ge (heatBath_isChain hO hπ hZ) S ?_
+  intro x hx
+  have hfil : (Sᶜ.filter (fun y => y ∈ orb x)) = orb x \ S := by
+    ext y; simp only [Finset.mem_filter, Finset.mem_compl, Finset.mem_sdiff]; tauto
+  show δ ≤ ∑ y ∈ Sᶜ, heatBath π orb x y
+  unfold heatBath
+  rw [← Finset.sum_filter, hfil, ← Finset.sum_div, le_div_iff₀ (hZ x)]
+  exact hδ x hx
+
+/-- **Geometric escape for a heat-bath chain.**  With an orbit weight share of at least `δ`, the
+chain has left `S` within `O(1/δ)` steps.  At `δ = 1/(5n)`, the share Štefankovič and Vigoda
+establish for heat bath SPR on homogeneous short-branch data, this is `O(n)` steps. -/
+theorem heatBath_stay_le {orb : V → Finset V} (hO : Orbits orb) (hπ : ∀ x, 0 ≤ π x)
+    (hZ : ∀ x, 0 < ∑ z ∈ orb x, π z) (S : Finset V) {δ : ℝ}
+    (hδ : ∀ x ∈ S, δ * (∑ z ∈ orb x, π z) ≤ ∑ y ∈ orb x \ S, π y) :
+    ∀ t, ∀ x ∈ S, stay (heatBath π orb) S t x ≤ (1 - δ) ^ t :=
+  stay_le_pow (heatBath_isChain hO hπ hZ) S (escapeRate_heatBath hO hπ hZ S hδ)
+
 end MCMC
 
 end ShaliziPhylo

@@ -586,3 +586,118 @@ the observed data at all: the data are unaligned sequences. The pattern
 sufficiency confirmed empirically against MrBayes above was verified under a
 substitution-only model with no indel process, which is exactly the case where
 the presupposition holds. Nothing here is stated for the joint model.
+
+## The two convergence theorems, and what MrBayes does between them
+
+Two results bracket phylogenetic MCMC convergence.
+
+**Mossel & Vigoda** (*Ann. Appl. Probab.* **16** (2006) 2215–2234), Theorem 1. Data
+from a mixture `0.5(D₁ + D₂)` of two 5-taxon trees, `T₁ = ((1,2),3),(4,5)` and
+`T₂ = ((1,5),3),(2,4)`, with leaf edges of mutation probability `a²` and internal
+edges `a`. For the **Metropolis** chains on topologies built from NNI, SPR or TBR,
+with ε-regular priors, `T_mix ≥ c·exp(cN)` in the number of characters `N`.
+
+**Štefankovič & Vigoda** (*SIAM J. Discrete Math.* **25** (2011) 1194–1211),
+Theorem 1.1. Homogeneous data from a single tree, any reversible 4-state model,
+branch lengths `t*_e ∈ (α_min·ε, ε)`. For `N > N₀` characters the **heat bath SPR**
+chain has `T_mix ≤ 50n`, with probability `> 1 − exp(−√N)`.
+
+### Branch length is not what separates them
+
+Both assume short branches, and Štefankovič & Vigoda say so of the whole
+literature: *all of these results require that the branch lengths are sufficiently
+small so that only the dominant terms of the likelihood function need to be
+considered*. Two differences remain, and **no paper varies one while holding the
+other fixed**:
+
+| | Mossel & Vigoda 2006 | Štefankovič & Vigoda 2011 |
+|---|---|---|
+| data | mixture of two trees | single tree |
+| operator | **Metropolis** NNI/SPR/TBR | **heat bath** SPR |
+| taxa | `n = 5` | any `n` |
+| sites | any `N` | `N > N₀`, **`N₀` exponential in `n`** |
+| result | `T_mix ≥ c·e^{cN}` | `T_mix ≤ 50n` |
+
+Two further things deserve emphasis. `N₀` being exponential in `n` means the
+fast-mixing guarantee needs exponentially many sites in the number of taxa — the
+authors note Steel & Székely's comparable requirement. And the proof works because
+*the leading term of the maximum likelihood function is the maximum parsimony
+score* (their abstract; first observed by Felsenstein). **MCMC provably mixes fast
+precisely in the regime where the likelihood degenerates to parsimony** — which
+connects to the Tuffley & Steel (1997) result already formalized here.
+
+### The operator half, formalized
+
+`MCMC.lean` now contains the mechanism. Every lower bound in that file carries a
+Metropolis acceptance factor `min 1 (π y / π x)`, and that factor is what collapses
+in a deep basin. A heat-bath update has none:
+
+- `Orbits` — the partition a Gibbs update resamples within (for heat bath SPR, the
+  trees reachable by regrafting one pruned subtree; the set is the same for every
+  tree in it, which is what makes the update reversible).
+- `heatBath`, `heatBath_isChain` — the kernel and its stationarity.
+- `escapeRate_heatBath` — the one-step escape probability is the **share of `π`-weight
+  that `Sᶜ` holds inside the current orbit**. A weight share, not a likelihood ratio.
+- `heatBath_stay_le` — hence geometric escape. At the share `≥ 1/(5n)` that
+  Štefankovič & Vigoda establish, escape takes `O(n)` steps — their `50n`.
+
+So the two theorems are consistent with the bounds here, and the reason is
+structural rather than numerical: nothing in this file bounds a chain that never
+rejects.
+
+### MrBayes sits on the Mossel–Vigoda side
+
+MrBayes implements Metropolis topology moves, so it is the chain Mossel & Vigoda
+analyze, not the one Štefankovič & Vigoda do. `scripts/mv_sv_regimes.py` generates
+CFN data in both regimes (`a = 0.1`, `N = 1000`, 5 taxa, emitted as NEXUS
+restriction data); `tests/regimes/` holds the inputs and summaries.
+
+**The start-point test.** Same mixture data, same model, same 2,000,000
+generations, one chain:
+
+| start tree | reported posterior | distinct topologies in 20,001 samples | topology changes |
+|---|---|---|---|
+| `T₁` | **PP(T₁) = 1.000** | 1 | 0 |
+| `T₂` | **PP(T₂) = 1.000** | 1 | 0 |
+
+**These cannot both be correct.** At least one run reports `PP = 1.000` for a
+topology whose posterior is nowhere near 1, and nothing within either run
+distinguishes them. All five topology operators — ExtSPR, ExtTBR, NNI, ParsSPR,
+ParsTBR, together 38% of proposals — accepted **0 of 760,000** topology proposals.
+By the rule of three the per-proposal acceptance is `A < 3.9×10⁻⁶`, certifying at
+least **666,667 generations** to a single topology change.
+
+**The default safeguards do not catch it.** Run at MrBayes defaults — 2 independent
+runs of 4 Metropolis-coupled chains each — on the same data:
+
+- **ASDSF = 0.000047**, against a 0.01 convergence threshold. Textbook converged.
+- Reported posterior: `T₂` at `1.000`, `T₁` at `0.000033`.
+
+**And the homogeneous control looks identical.** Štefankovič–Vigoda-regime data
+(single tree `T₁`) recovers `T₁` at `PP = 1.000` with 0 topology changes and 0%
+acceptance on every operator — the same signature, and here it is *correct*,
+because the posterior really is concentrated. So:
+
+> 0% topology acceptance, ASDSF ≈ 0 and PP = 1.000 mean "converged" on
+> homogeneous data and "confidently wrong" on mixture data, and the MrBayes output
+> does not distinguish the two.
+
+### What this does not show
+
+- **Not** that the posterior "should" be `0.5/0.5` on `T₁` and `T₂`. The model is a
+  single-tree model, so the data are misspecified and the KL projection `τ†` may
+  legitimately favour one tree. The claim is only that the two runs contradict each
+  other while both assert certainty.
+- At `n = 5` the NNI, SPR and TBR **move sets coincide** (Mossel & Vigoda note this
+  for fewer than six leaves). The five operators are five proposal distributions
+  over the *same* neighbourhood graph, not five different connectivities, so this
+  does not speak to larger `n`.
+- Nothing here tests heat bath SPR, which is not implemented in MrBayes. The
+  formalization above says what would change; it is not an experiment.
+- Štefankovič & Vigoda's central open problem — whether a **pure** (single-tree)
+  distribution exists for which NNI, SPR and TBR chains are *all* slow, which they
+  suggest simulation could settle — is **not** answered here. The homogeneous run
+  above is not a candidate: its posterior is a genuine point mass, so a frozen
+  chain is correct behaviour rather than torpid mixing. A candidate needs
+  substantial posterior mass on two topologies separated by a barrier under all
+  three move sets.

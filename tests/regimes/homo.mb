@@ -1,0 +1,9 @@
+begin mrbayes;
+  set autoclose=yes nowarn=yes;
+  execute sv_homogeneous.nex;
+  lset coding=all;
+  prset brlenspr=unconstrained:exp(10.0);
+  mcmcp ngen=2000000 nchains=1 nruns=1 samplefreq=100 printfreq=500000 diagnfreq=2000000 filename=homo;
+  mcmc;
+  sumt filename=homo burnin=5000;
+end;

@@ -77,3 +77,9 @@ import ShaliziPhylo.TreeSpace
 #print axioms ShaliziPhylo.inflation_geomProfile_le
 #print axioms ShaliziPhylo.one_le_inflation_geom
 #print axioms ShaliziPhylo.integral_sum_sq_empFreq_le_loci
+
+-- Heat-bath escape: the mechanism separating Stefankovic-Vigoda from Mossel-Vigoda
+#print axioms ShaliziPhylo.MCMC.Orbits.symm
+#print axioms ShaliziPhylo.MCMC.heatBath_isChain
+#print axioms ShaliziPhylo.MCMC.escapeRate_heatBath
+#print axioms ShaliziPhylo.MCMC.heatBath_stay_le

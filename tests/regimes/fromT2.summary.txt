@@ -1,0 +1,16 @@
+=== fromT2: acceptance rates ===
+      Acceptance rates for the moves:
+         With prob.   (last 1000)   chain accepted proposals by move
+            40.2 %     ( 40 %)     Dirichlet(Pi)
+            23.6 %     ( 25 %)     Slider(Pi)
+             0.0 %     (  0 %)     ExtSPR(Tau,V)
+             0.0 %     (  0 %)     ExtTBR(Tau,V)
+             0.0 %     (  0 %)     NNI(Tau,V)
+             0.0 %     (  0 %)     ParsSPR(Tau,V)
+             0.0 %     (  0 %)     ParsTBR(Tau,V)
+            25.5 %     ( 23 %)     Multiplier(V)
+            17.6 %     ( 17 %)     Nodeslider(V)
+            21.4 %     ( 26 %)     TLMultiplier(V)
+      Setting sumt filename and outputname to fromT2
+      Setting urn-in to 5000
+=== fromT2: ASDSF ===

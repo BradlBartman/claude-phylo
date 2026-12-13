@@ -1,0 +1,9 @@
+begin mrbayes;
+  set autoclose=yes nowarn=yes;
+  execute mv_mixture.nex;
+  lset coding=all;
+  prset brlenspr=unconstrained:exp(10.0);
+  mcmcp ngen=2000000 nruns=2 nchains=4 samplefreq=100 printfreq=500000 diagnfreq=100000 filename=deflt;
+  mcmc;
+  sumt filename=deflt burnin=5000;
+end;

@@ -1,0 +1,18 @@
+=== deflt: acceptance rates ===
+      Acceptance rates for the moves in the "cold" chain of run 1:
+         With prob.   (last 1000)   chain accepted proposals by move
+            40.0 %     ( 38 %)     Dirichlet(Pi)
+            23.6 %     ( 25 %)     Slider(Pi)
+             0.0 %     (  0 %)     ExtSPR(Tau,V)
+             0.0 %     (  0 %)     ExtTBR(Tau,V)
+             0.0 %     (  0 %)     NNI(Tau,V)
+             0.0 %     (  0 %)     ParsSPR(Tau,V)
+             0.0 %     (  0 %)     ParsTBR(Tau,V)
+            25.3 %     ( 25 %)     Multiplier(V)
+            17.6 %     ( 17 %)     Nodeslider(V)
+            21.6 %     ( 25 %)     TLMultiplier(V)
+
+      Acceptance rates for the moves in the "cold" chain of run 2:
+=== deflt: ASDSF ===
+      Average standard deviation of split frequencies: 0.000047
+          Average standard deviation of split frequencies = 0.000047
