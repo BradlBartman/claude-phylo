@@ -337,6 +337,14 @@ def main() -> int:
             print("  The certified figure above is capped by sample size, not by")
             print("  the posterior. Extrapolating the fitted lower tail to w gives")
             print("  a far smaller tube probability -- MODEL-BASED, not a bound:")
+        if p_cert > 0 and p_ext > 0 and p_ext < p_cert * 1e-6:
+            decades = math.log10(p_cert / p_ext)
+            print(f"  WARNING: the fit extrapolates {decades:.0f} orders of")
+            print(f"  magnitude below anything the samples can see. Read the")
+            print(f"  figure below as 'this route is negligible', NOT as a")
+            print(f"  quantity -- no data constrain the tail that far down, and")
+            print(f"  a different tail family would give a wildly different")
+            print(f"  number. What it does tell you is which term dominates.")
         iters_ext = report("EXTRAPOLATED (gamma tail; model-based, NOT a bound)",
                            p_ext, ws, wj, args.jump_accept, w, args)
 

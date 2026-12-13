@@ -232,6 +232,65 @@ iterations, while the fitted tail gives `pi(tube) = 5.6e-9` and a bound of
 autocorrelation time is far shorter. A weakly supported node from the same
 script escapes in 8 iterations, and the run says so.
 
+## Validation: `scripts/validate_escape_time.py`
+
+The bound is tested against a sampler whose escape rate can be measured. The
+script builds a Metropolis chain on 4-taxon unrooted tree space with a real
+Jukes-Cantor likelihood (Felsenstein pruning over site patterns), an Exp(10)
+branch prior, and the two operator classes the theorem distinguishes:
+
+* `slide` -- propose `v' = v + U(-w, w)` on the internal branch; if `v' < 0`,
+  reflect to `-v'` and switch topology. Symmetric, so the Hastings ratio is 1.
+  A topology change needs `v < w`, which is exactly `WallConfined` with
+  tube `{internal branch < w}`. This is how a height-crossing proposal changes
+  topology in BEAST (subtree-slide) and MrBayes (the extending/LOCAL family).
+* `jump` -- propose another topology keeping branch lengths; no wall crossing,
+  acceptance is a likelihood ratio. An SPR / Wilson-Balding analogue.
+* `pendant` -- sliding windows that cannot change topology, so they only dilute.
+
+The theorem bounds `flowOut(S) / pi(S)` for **one** basin, so the measurement
+tracks escapes out of the dominant topology divided by time spent in it. (The
+raw count of all topology changes is about 3x larger, because after escaping
+the chain sits in a low-posterior topology and bounces straight back.)
+
+| case | true branch / sites | pi(tube w) | bound rate | measured per-basin rate | measured / bound |
+|---|---|---|---|---|---|
+| A weak | 0.004 / 150 | 0.626 | 0.1090 | 0.00675 ± 0.00012 | **0.062** |
+| B moderate | 0.015 / 300 | 0.770 | 0.1320 | 0.00476 ± 0.00010 | **0.036** |
+| C strong | 0.12 / 2000 | 0 of 32,000 | 0 | 0 escapes in 500,000 it | consistent |
+
+**The bound holds in every case** (the theorem requires measured / bound <= 1),
+and case C is the one that matters: the bound says frozen and the chain does not
+move once in half a million iterations.
+
+Two independent estimates of the true rate agree, which validates the harness
+rather than the theorem: an exact per-state calculation averaged over the basin
+gives 0.00637 for case A against the free chain's 0.00675 ± 0.00012, and 0.00502
+against 0.00476 ± 0.00010 for case B.
+
+**How loose is it?** 16x in case A, 28x in case B. About 4x of that is the
+geometric factor `(w - v) / 2w` -- being inside the tube is not the same as
+proposing across it. The rest is the **acceptance probability on crossing**,
+which `flowOut_le_wall` deliberately ignores so that it holds for every
+acceptance rule. That generality is what makes the bound robust and also what
+makes it conservative; a sharper theorem would weight the tube mass by
+acceptance, and the measured `E[slide escape per attempt]` here shows how much
+there is to gain.
+
+End to end, `escape_time.py` on case C's branch samples returns a certified
+bound of 51,200 iterations -- capped by `3/n`, and the chain really did exceed
+500,000 -- while the gamma extrapolation correctly reports the slide route as
+negligible and the jump term as the only one that matters.
+
+### What has not been tested
+
+BEAST and MrBayes themselves. Neither is installed here and there is no JRE, so
+running BEAST would need a Java install and MrBayes a binary download. The
+operators above are faithful analogues and the wall structure is identical, but
+these are not those programs. MrBayes is the tractable next step: it prints
+per-move acceptance rates, so the measured escape rate is directly comparable
+to the bound without any instrumentation.
+
 ## Modelling choices
 
 - Shalizi's sieve `G_t` is taken to be the whole parameter space. This works because the
