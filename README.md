@@ -713,7 +713,8 @@ short probabilistic step: a quantity bounded by `n` falls by at least one with p
 `1/(5n)`, giving expected hitting time `O(n)`, and Markov's inequality turns that into "reached
 within `50n` steps with probability `9/10`".
 
-Stage one is an asymptotic expansion and is **not** formalized. Stage three now is, in
+Stage one is an asymptotic expansion. Its *mechanism* is now formalized, in `Parsimony.lean`,
+though the expansion itself is not (see below). Stage three now is, in
 `MCMC.lean`, in the general form it deserves — Mathlib has no Foster–Lyapunov or drift theorem, so
 it is built from the sub-stochastic `stay` kernel already in that file:
 
@@ -724,6 +725,24 @@ it is built from the sub-stochastic `stay` kernel already in that file:
 | **`sum_stay_le_of_drift`** | **expected time in `S` is `≤ Φ x / p`** (stated as `p · time ≤ Φ x`) |
 | **`stay_le_of_drift`** | the Markov step: `T · p · stay P S T x ≤ Φ x` |
 | **`drift_rate_le_of_trapped`** | the converse: a certified bottleneck caps the achievable drift rate |
+| `FosterLyapunov`, `FosterLyapunov.drift` | the textbook condition `PW ≤ W - f + b·1_C`, and that it implies the killed form |
+| **`sum_stay_le_of_fosterLyapunov`** | **Foster's criterion**: expected time to reach `C` is `≤ W x / p` |
+| `GeomDrift`, **`stay_le_pow_of_geomDrift`** | contraction by `lam` per step gives `stay ≤ lam^t · W x` -- exponential, not polynomial |
+| `HasDescent`, **`drift_of_hasDescent`** | a greedy descent in the move graph *is* a drift, at rate `q · d` |
+
+`Drift` is stated for the *killed* chain -- the sum runs over `S`, so mass leaving `S` counts as
+potential `0` -- because that is the form the induction wants. `FosterLyapunov` is the textbook
+condition, summing over the whole space with an exceptional set `C`, and `FosterLyapunov.drift`
+shows it implies the killed form, so Foster's criterion costs nothing extra. `stay_le_pow_of_geomDrift`
+strictly generalizes `stay_le_pow`, which is the case `W ≡ 1`, `lam = 1 - δ`: a genuine potential
+buys an exponential rate where only a polynomial one was available.
+
+`drift_of_hasDescent` is the bridge between the two halves of a Štefankovič-Vigoda argument. Their
+combinatorial contribution is that from any tree other than the generating one *some* SPR move
+strictly reduces the parsimony score -- a statement about the move graph with no probability in it.
+Given that, plus a lower bound `q` on the mass the kernel puts on each neighbour and the fact that
+no reachable move raises the score, the chain drifts at rate `q · d`, and `sum_stay_le_of_drift`
+finishes. Their section 2.4 performs this step by hand.
 
 Three ways this is more than a transcription.
 
@@ -785,3 +804,57 @@ lines of drift theory above.
 `tvDist_tilt_le_tanh` was **kept** despite being weaker than `tilt_le_of_odds`. It is the sharp
 bound in total variation, the odds bound is sharp per event, and neither is a restatement of the
 other; the comparison above is part of the argument rather than a redundancy.
+
+## The parsimony dominance mechanism (`Parsimony.lean`)
+
+Štefankovič and Vigoda's Lemma 2.1 expands the likelihood as the branch-length scale `ε → 0` and
+reads off a weighted parsimony score; their abstract credits the observation to Felsenstein. The
+expansion is model-specific and is not formalized. What makes it *work* is not model-specific at
+all: the likelihood is a positive combination of powers of `ε`, one per assignment of states to
+internal nodes, with the exponent counting substitutions, and any such combination is pinned
+between two multiples of its **smallest** exponent.
+
+| Result | Statement |
+|---|---|
+| `sum_pow_le_total_mul` | `∑ cᵢ ε^{kᵢ} ≤ (∑ cᵢ) · ε^m` when every `kᵢ ≥ m` and `ε ≤ 1` |
+| `mul_pow_le_sum_pow` | `(∑_{kᵢ = m} cᵢ) · ε^m ≤ ∑ cᵢ ε^{kᵢ}`, keeping the minimal terms |
+| **`sum_pow_lt_of_exponent_lt`** | a strictly smaller minimal exponent gives a strictly larger sum, for every `ε < min 1 (A/D)` |
+
+The last is the inference the expansion exists to license: **the smaller parsimony score wins the
+likelihood comparison once branch lengths are short enough** — and the threshold is *explicit*,
+`A / D`, the mass at the optimum over the competitor's total mass, rather than asymptotic. What
+still separates this from Lemma 2.1 is identifying the exponents with substitution counts on a
+tree, which is where the model enters.
+
+Tuffley and Steel (1997) are the exact statement in the other direction: under no common mechanism
+parsimony and likelihood agree for *all* branch lengths, not only short ones.
+
+## Checked against Tau Ceti
+
+Tau Ceti is a Lean 4 library downstream of Mathlib, AI-written under human-reviewed roadmaps. Its
+`TauCeti/Probability/MarkovChain/` has substantial finite-chain theory, and some of it **overlaps
+this repository**, which corrects a claim made earlier here that Mathlib's lack of a drift theorem
+left this ground clear. Mathlib's lack is real; Tau Ceti's is not.
+
+- `MeanHittingTime/Basic.lean` has `meanHittingTime_dirac_le`: any `h` with `1 + ∫ h dκ x ≤ h x` off
+  `A` dominates `E_x τ_A`. That **is** Foster's criterion for hitting times, on general measurable
+  spaces in `ENNReal`, though the file never uses the words drift or Foster-Lyapunov. So
+  `sum_stay_le_of_fosterLyapunov` above should be read as the finite, real-valued, killed-kernel
+  case of something already formalized, not as new ground.
+- `Bottleneck.lean` has the bottleneck ratio and `⌈1/(4Φ*)⌉ ≤ t_mix(1/4)`; `Cheeger.lean` has
+  `Φ*²/2 ≤ gap ≤ 2Φ*`; `Mixing.lean` has `t_mix(ε) ≤ ⌈log₂ ε⁻¹⌉ · t_mix(1/4)` and Dobrushin
+  contraction. These overlap the bottleneck machinery in `MCMC.lean`.
+
+What was **not** found there: any theorem for a killed or sub-stochastic kernel, geometric drift in
+general form, or a converse bounding the achievable drift rate from a bottleneck. So
+`stay_le_pow_of_geomDrift`, `drift_rate_le_of_trapped` and the `stay`-kernel development stand.
+This is not an exhaustive check — `Recurrence.lean`, `Returns.lean`, `Stationary.lean` and the
+`Coupling/` tree were not opened.
+
+**Not taken as a dependency**, for build reasons rather than quality ones. Tau Ceti's
+`lean-toolchain` is `leanprover/lean4:v4.37.0-rc2` against this repository's `v4.37.0-rc1`, and its
+`lakefile.toml` requires Mathlib at `rev = "master"` with a bot bumping the pin hourly, where this
+repository pins `6ebcce37` and reuses a prebuilt Mathlib through `LEAN_PATH`. Depending on it means
+bumping the toolchain and rebuilding Mathlib at its pin, and then tracking a moving target unless a
+tag is pinned. Worth revisiting if the bottleneck and Cheeger results are wanted rather than
+rebuilt.

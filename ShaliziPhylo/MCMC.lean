@@ -680,6 +680,146 @@ theorem drift_rate_le_of_trapped (hC : IsChain P π) (S : Finset V) {Φ : V → 
   have hTp : 0 ≤ (T : ℝ) * p := mul_nonneg (Nat.cast_nonneg T) hp
   nlinarith [mul_le_mul_of_nonneg_left htrap hTp]
 
+/-! ### Foster-Lyapunov
+
+`Drift` above is stated for the *killed* chain: the sum runs over `S`, so mass that leaves `S` is
+counted as having reached potential `0`.  That is the form the induction wants, but it is not how
+the drift condition is usually written.  The textbook Foster-Lyapunov condition sums over the whole
+space and allows the potential to rise on an exceptional set `C`:
+
+`(P W) x ≤ W x - f x + b · 1_C x`.
+
+`FosterLyapunov.drift` shows the textbook form implies the killed form, so Foster's criterion for
+hitting times follows from `sum_stay_le_of_drift` with no further work.  Mathlib has neither
+condition. -/
+
+/-- **The Foster-Lyapunov drift condition**, in textbook form: one step of `P` decreases the
+potential `W` by at least `f x`, except on `C`, where it may rise by `b`. -/
+def FosterLyapunov (P : V → V → ℝ) (W : V → ℝ) (f : V → ℝ) (C : Finset V) (b : ℝ) : Prop :=
+  ∀ x, (∑ y, P x y * W y) ≤ W x - f x + (if x ∈ C then b else 0)
+
+/-- The textbook condition implies the killed condition `Drift` uses, off the exceptional set.
+Mass leaving `Cᶜ` has reached `C`, and dropping it only lowers the sum. -/
+theorem FosterLyapunov.drift [DecidableEq V] {W : V → ℝ} {C : Finset V} {b p : ℝ}
+    (hW : ∀ y, 0 ≤ W y) (hP : ∀ x y, 0 ≤ P x y)
+    (hFL : FosterLyapunov P W (fun _ => p) C b) :
+    Drift P Cᶜ W p := by
+  intro x hx
+  have hxC : x ∉ C := by simpa using hx
+  have hsub : (∑ y ∈ Cᶜ, P x y * W y) ≤ ∑ y, P x y * W y :=
+    Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
+      (fun y _ _ => mul_nonneg (hP x y) (hW y))
+  have h := hFL x
+  rw [if_neg hxC] at h
+  linarith
+
+/-- **Foster's criterion for hitting times.**  Under the textbook drift condition with constant
+rate `p`, the expected time to reach `C` from `x` is at most `W x / p`. -/
+theorem sum_stay_le_of_fosterLyapunov [DecidableEq V] (hC : IsChain P π) {W : V → ℝ}
+    {C : Finset V} {b p : ℝ} (hW : ∀ y, 0 ≤ W y)
+    (hFL : FosterLyapunov P W (fun _ => p) C b) :
+    ∀ (T : ℕ), ∀ x ∈ Cᶜ, p * ∑ t ∈ Finset.range T, stay P Cᶜ t x ≤ W x :=
+  sum_stay_le_of_drift hC Cᶜ hW (FosterLyapunov.drift hW hC.nonneg hFL)
+
+/-- **Geometric drift**: the potential contracts by a factor `lam` per step inside `S`, rather than
+falling by a fixed amount.  This is the hypothesis behind geometric ergodicity. -/
+def GeomDrift (P : V → V → ℝ) (S : Finset V) (W : V → ℝ) (lam : ℝ) : Prop :=
+  ∀ x ∈ S, (∑ y ∈ S, P x y * W y) ≤ lam * W x
+
+/-- **Geometric drift gives exponential escape**, `stay ≤ lam^t · W x`, as against the `Φ x / (p T)`
+of `stay_le_of_drift`.
+
+This strictly generalizes `stay_le_pow`, which is the case `W ≡ 1`, `lam = 1 - δ`: there the
+potential carries no information and the contraction is the uniform escape rate.  A genuine
+potential buys an exponential rate where only a polynomial one was available. -/
+theorem stay_le_pow_of_geomDrift (hC : IsChain P π) (S : Finset V) {W : V → ℝ} {lam : ℝ}
+    (hlam : 0 ≤ lam) (hW : ∀ y ∈ S, 1 ≤ W y) (hgd : GeomDrift P S W lam) :
+    ∀ (t : ℕ), ∀ x ∈ S, stay P S t x ≤ lam ^ t * W x := by
+  intro t
+  induction t with
+  | zero =>
+    intro x hx
+    show (1:ℝ) ≤ lam ^ 0 * W x
+    simpa using hW x hx
+  | succ t ih =>
+    intro x hx
+    show ∑ y ∈ S, P x y * stay P S t y ≤ lam ^ (t + 1) * W x
+    calc ∑ y ∈ S, P x y * stay P S t y
+        ≤ ∑ y ∈ S, P x y * (lam ^ t * W y) :=
+          Finset.sum_le_sum fun y hy => mul_le_mul_of_nonneg_left (ih y hy) (hC.nonneg x y)
+      _ = lam ^ t * ∑ y ∈ S, P x y * W y := by
+          rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun y _ => by ring
+      _ ≤ lam ^ t * (lam * W x) := mul_le_mul_of_nonneg_left (hgd x hx) (pow_nonneg hlam t)
+      _ = lam ^ (t + 1) * W x := by ring
+
+/-! ### From a greedy descent to a drift
+
+Štefankovič and Vigoda's combinatorial contribution is that from any tree other than the generating
+one, *some* SPR move strictly reduces the parsimony score.  That is a statement about the move
+graph, with no probability in it.  `drift_of_hasDescent` converts such a statement into a `Drift`,
+which is the step their section 2.4 performs by hand, and which `sum_stay_le_of_drift` then turns
+into a hitting-time bound.
+
+What remains unformalized is their Lemma 2.1 -- that the leading term of the maximum log-likelihood
+is the parsimony score -- which is an asymptotic expansion in the branch-length scale, and the
+combinatorial fact itself for SPR on trees.  Everything downstream of those two is here. -/
+
+/-- Every state of `S` has a neighbour that improves the potential by at least `d`. -/
+def HasDescent (nbhd : V → Finset V) (W : V → ℝ) (S : Finset V) (d : ℝ) : Prop :=
+  ∀ x ∈ S, ∃ y ∈ nbhd x, W y + d ≤ W x
+
+/-- **A greedy descent in the move graph is a drift.**  If every state of `S` has a neighbour
+improving the potential by `d`, the kernel gives each neighbour mass at least `q`, and no move the
+kernel can make increases the potential, then the chain drifts at rate `q · d`. -/
+theorem drift_of_hasDescent (hC : IsChain P π) (S : Finset V)
+    {nbhd : V → Finset V} {W : V → ℝ} {q d : ℝ} (hq : 0 ≤ q) (hd : 0 ≤ d)
+    (hWnn : ∀ y, 0 ≤ W y) (hdesc : HasDescent nbhd W S d)
+    (hmass : ∀ x ∈ S, ∀ y ∈ nbhd x, q ≤ P x y)
+    (hmono : ∀ x ∈ S, ∀ y, 0 < P x y → W y ≤ W x) :
+    Drift P S W (q * d) := by
+  intro x hx
+  obtain ⟨z, hzn, hz⟩ := hdesc x hx
+  have hqz : q ≤ P x z := hmass x hx z hzn
+  have hWx : 0 ≤ W x := hWnn x
+  have hPz : 0 ≤ P x z := hC.nonneg x z
+  have hsumS : ∑ y ∈ S, P x y ≤ 1 := by
+    calc ∑ y ∈ S, P x y ≤ ∑ y, P x y :=
+          Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ S)
+            (fun y _ _ => hC.nonneg x y)
+      _ = 1 := hC.row x
+  -- every term is bounded by `P x y * W x`, since no reachable move raises the potential
+  have hterm : ∀ y ∈ S, P x y * W y ≤ P x y * W x := by
+    intro y _
+    rcases eq_or_lt_of_le (hC.nonneg x y) with h0 | hpos
+    · rw [← h0]; simp
+    · exact mul_le_mul_of_nonneg_left (hmono x hx y hpos) (hC.nonneg x y)
+  by_cases hzS : z ∈ S
+  · -- the improving neighbour is itself in `S`: split it off
+    have hsplit : (∑ y ∈ S.erase z, P x y * W y) + P x z * W z = ∑ y ∈ S, P x y * W y :=
+      Finset.sum_erase_add S _ hzS
+    have hcard : (∑ y ∈ S.erase z, P x y) + P x z = ∑ y ∈ S, P x y :=
+      Finset.sum_erase_add S _ hzS
+    have h1 : ∑ y ∈ S.erase z, P x y * W y ≤ (∑ y ∈ S.erase z, P x y) * W x := by
+      rw [Finset.sum_mul]
+      exact Finset.sum_le_sum fun y hy => hterm y (Finset.mem_of_mem_erase hy)
+    have h2 : P x z * W z ≤ P x z * (W x - d) :=
+      mul_le_mul_of_nonneg_left (by linarith) hPz
+    have hrest : 0 ≤ ∑ y ∈ S.erase z, P x y :=
+      Finset.sum_nonneg fun y _ => hC.nonneg x y
+    nlinarith [hsplit, hcard, h1, h2, hsumS, hqz, hWx, hd, hrest]
+  · -- the improving neighbour has already left `S`, which only helps
+    have hdW : d ≤ W x := by linarith [hWnn z]
+    have hbound : ∑ y ∈ S, P x y * W y ≤ (∑ y ∈ S, P x y) * W x := by
+      rw [Finset.sum_mul]
+      exact Finset.sum_le_sum fun y hy => hterm y hy
+    have hmiss : (∑ y ∈ S, P x y) + P x z ≤ 1 := by
+      have hins : insert z S ⊆ Finset.univ := Finset.subset_univ _
+      have : (∑ y ∈ insert z S, P x y) ≤ ∑ y, P x y :=
+        Finset.sum_le_sum_of_subset_of_nonneg hins (fun y _ _ => hC.nonneg x y)
+      rw [Finset.sum_insert hzS, hC.row x] at this
+      linarith
+    nlinarith [hbound, hmiss, hqz, hWx, hd, hdW]
+
 end MCMC
 
 end ShaliziPhylo

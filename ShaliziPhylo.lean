@@ -1,3 +1,4 @@
+import ShaliziPhylo.Parsimony
 import ShaliziPhylo.Integrated
 import ShaliziPhylo.Patterns
 import ShaliziPhylo.Consistency
@@ -89,3 +90,14 @@ import ShaliziPhylo.TreeSpace
 #print axioms ShaliziPhylo.MCMC.sum_stay_le_of_drift
 #print axioms ShaliziPhylo.MCMC.stay_le_of_drift
 #print axioms ShaliziPhylo.MCMC.drift_rate_le_of_trapped
+
+-- Foster-Lyapunov, geometric drift, and the greedy-descent bridge
+#print axioms ShaliziPhylo.MCMC.FosterLyapunov.drift
+#print axioms ShaliziPhylo.MCMC.sum_stay_le_of_fosterLyapunov
+#print axioms ShaliziPhylo.MCMC.stay_le_pow_of_geomDrift
+#print axioms ShaliziPhylo.MCMC.drift_of_hasDescent
+
+-- The parsimony dominance mechanism behind Stefankovic-Vigoda Lemma 2.1
+#print axioms ShaliziPhylo.Parsimony.sum_pow_le_total_mul
+#print axioms ShaliziPhylo.Parsimony.mul_pow_le_sum_pow
+#print axioms ShaliziPhylo.Parsimony.sum_pow_lt_of_exponent_lt

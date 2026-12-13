@@ -6,4 +6,5 @@ ShaliziPhylo.Mixing
 ShaliziPhylo.Integration
 ShaliziPhylo.MCMC
 ShaliziPhylo.TreeSpace
+ShaliziPhylo.Parsimony
 ShaliziPhylo
