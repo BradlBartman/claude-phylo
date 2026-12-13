@@ -1,0 +1,41 @@
+=== Pattern sufficiency (MrBayes 3.2.7, fixed user tree, ngen=1) ===
+pat_orig   unique patterns: 94  initial lnL: -5544.275058
+pat_shuf   unique patterns: 94  initial lnL: -5544.275058
+pat_rev    unique patterns: 94  initial lnL: -5544.275058
+
+=== Consistency: correct model (JC data, JC analysis) ===
+run              (T1,T2)|(T3,T4)   (T1,T3)|(T2,T4)   (T1,T4)|(T2,T3)   winner
+--------------------------------------------------------------------------------
+cons_100                0.329645          0.334711          0.335644   (T1,T4)|(T2,T3) <-- WRONG
+cons_300                0.995734          0.000000          0.000000   (T1,T2)|(T3,T4) <-- TRUE
+cons_1000               1.000000          0.000000          0.000000   (T1,T2)|(T3,T4) <-- TRUE
+cons_3000               1.000000          0.000000          0.000000   (T1,T2)|(T3,T4) <-- TRUE
+cons_10000              1.000000          0.000000          0.000000   (T1,T2)|(T3,T4) <-- TRUE
+
+=== Consistency: MISSPECIFIED (rate variation + long branches, analysed equal-rates) ===
+run              (T1,T2)|(T3,T4)   (T1,T3)|(T2,T4)   (T1,T4)|(T2,T3)   winner
+--------------------------------------------------------------------------------
+miss_100                0.000000          0.993735          0.000000   (T1,T3)|(T2,T4) <-- WRONG
+miss_300                0.000000          0.999600          0.000000   (T1,T3)|(T2,T4) <-- WRONG
+miss_1000               0.000000          1.000000          0.000000   (T1,T3)|(T2,T4) <-- WRONG
+miss_3000               0.000000          1.000000          0.000000   (T1,T3)|(T2,T4) <-- WRONG
+miss_10000              0.000000          1.000000          0.000000   (T1,T3)|(T2,T4) <-- WRONG
+
+=== Dependence / calibration, 100 replicates ===
+condition     reps             coverage95             conf-wrong  mean PP(true)
+--------------------------------------------------------------------------------
+c2_iid50       100    99.0% [94.6%,99.8%]     1.0% [0.2%,5.4%]         0.6550
+c2_block        99    96.0% [90.1%,98.4%]     4.0% [1.6%,9.9%]         0.6995
+
+Calibration: bin by the confidence the method asserts in its winner.
+condition               bin  reps  asserted   actual  gap
+----------------------------------------------------------------------
+c2_iid50        [0.00,0.50)    37     0.375    0.297  -0.078
+c2_iid50        [0.50,0.90)    29     0.739    0.828  +0.089
+c2_iid50        [0.99,1.00)    34     1.000    0.971  -0.029
+c2_block        [0.00,0.50)    29     0.354    0.276  -0.078
+c2_block        [0.50,0.90)     9     0.568    0.222  -0.346  <-- overconfident
+c2_block        [0.99,1.00)    61     1.000    0.934  -0.066
+
+A calibrated method has actual ~ asserted. A negative gap means the
+stated posterior probability is not earned by the data.

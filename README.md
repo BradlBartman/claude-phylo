@@ -364,6 +364,105 @@ escape rate -- most accepted slides only move a node height. Using it as `A`
 would overstate escape by three orders of magnitude. The rate has to be counted
 from the sampled trees, which is what `scripts/analyze_beast2.py` does.
 
+### The rest of the theory, checked against MrBayes
+
+Everything above tests `MCMC.lean` / `TreeSpace.lean`. The other modules were
+checked too (`tests/theory/`), all against MrBayes 3.2.7 on 4-taxon simulated
+data.
+
+**Pattern sufficiency (`Patterns.lean`) -- confirmed exactly.** The same
+alignment in original, randomly permuted and reversed site order, scored on a
+fixed user tree:
+
+| | unique patterns | initial lnL |
+|---|---|---|
+| original | 94 | -5544.275058 |
+| permuted | 94 | -5544.275058 |
+| reversed | 94 | -5544.275058 |
+
+Identical to every digit MrBayes prints. MrBayes in fact compresses to patterns
+internally and reports the count, so the module describes what the program
+actually does.
+
+**Consistency (`Consistency.lean`) -- confirmed.** JC data, JC analysis,
+posterior probability of the true split:
+
+| n sites | 100 | 300 | 1,000 | 3,000 | 10,000 |
+|---|---|---|---|---|---|
+| PP(true split) | 0.330 | 0.996 | 1.000000 | 1.000000 | 1.000000 |
+
+At n = 100 all three topologies sit near 1/3, as they should.
+
+**Convergence is to the KL projection, not the truth -- confirmed, and this is
+the one that matters.** Data simulated with among-site rate variation (70%
+invariable sites) and long branches on the two *non-sister* taxa T1 and T3,
+then analysed under JC with equal rates -- a misspecified model:
+
+| n sites | 100 | 300 | 1,000 | 3,000 | 10,000 |
+|---|---|---|---|---|---|
+| PP of the **true** split | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| PP of **(T1,T3)\|(T2,T4)** | 0.994 | 0.9996 | **1.000000** | **1.000000** | **1.000000** |
+
+The posterior converges, monotonically and with rising confidence, on the wrong
+tree. More data makes MrBayes more certain of the wrong answer. That is exactly
+what the theorem says -- concentration on `tau-dagger`, the KL projection, which
+equals the true tree only when the model is right -- and it is why the
+inconsistency of parsimony is an instance of the theorem rather than a
+counterexample to it.
+
+**Integration bound (`Integration.lean`) -- holds, non-vacuously.** A real
+MrBayes JC posterior reweighted to JC+Gamma; `Omega` is the realised log-weight
+range and the claim is that every clade probability moves by at most
+`tanh(Omega/4)`:
+
+| alpha | Omega | tanh(Omega/4) | largest move | used | reweighting ESS |
+|---|---|---|---|---|---|
+| 5.0 | 1.439 | 0.345 | 0.0239 | 6.9% | 97.5% |
+| 2.0 | 1.786 | 0.419 | 0.0297 | 7.1% | 96.0% |
+| 1.0 | 3.579 | 0.714 | 0.0685 | 9.6% | 79.8% |
+| 0.5 | 6.231 | 0.915 | 0.1537 | 16.8% | 28.0% |
+
+Holds every time, at 7-17% of the allowance. Two honest caveats, both now
+printed by the script. `tanh(Omega/4) -> 1` as `Omega` grows, so a "pass" at
+large `Omega` is vacuous -- the informative rows are the top ones, where the
+bound is well below 1 and still not violated. And importance reweighting
+degrades as `Omega` grows: by `alpha` = 0.5 the ESS is down to 28%.
+
+This is **model** uncertainty on a **fixed** alignment. Integrating over
+alignments is a different and far more expensive problem (BAli-Phy territory)
+and is *not* tested here.
+
+As a by-product the scorer used for this was checked against MrBayes itself:
+over 100,001 sampled trees the JC log-likelihoods agree to better than 1e-3 on
+100% of them, the residual being MrBayes 3.2.7's single-precision likelihood
+calculator.
+
+**Dependence and calibration (`Dependence.lean`, `Mixing.lean`) -- partly
+confirmed, and my earlier framing was wrong.** Two conditions with *identical*
+information: 50 independent site columns, versus those same 50 columns each
+repeated 20 times (n = 1,000 sites, effective sample size still 50), analysed
+under the usual independent-sites model. 100 replicates each:
+
+| | coverage of 95% set | truth given <= 5% | asserts PP ~ 1.000 |
+|---|---|---|---|
+| iid, n = 50 | 99.0% [94.6, 99.8] | 1.0% [0.2, 5.4] | 34 of 100 |
+| blocked, n_eff = 50 | 96.0% [90.1, 98.4] | 4.0% [1.6, 9.9] | **61 of 99** |
+
+The overconfidence is real and significant: on identical information the blocked
+analysis claims near-certainty almost twice as often (61.6% vs 34.0%, two-
+proportion p = 9.6e-5), and when it asserts PP = 1.000 it is wrong 6.6% of the
+time. A calibration table binned by asserted confidence shows the gap.
+
+But **credible-set coverage does not collapse** -- 96.0% against a nominal 95%,
+with a confidence interval overlapping the iid case. Earlier in this work I
+quoted "~7% coverage of a nominal 95% interval"; that figure was about
+continuous parameters across many loci and **does not transfer to a topology
+credible set**. With only three topologies the 95% set usually contains two of
+them, so coverage is structurally hard to break. The dependence failure shows up
+as inflated certainty, not as lost coverage. Anyone repeating this on larger
+taxon sets, where the topology space is big enough for coverage to be a sharp
+instrument, may well see something different.
+
 ### What has not been tested
 
 BEAST X specifically. v10.6.0 installs and runs but needs native BEAGLE: its

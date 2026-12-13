@@ -1,0 +1,20 @@
+#NEXUS
+[ iid n=50 rep 0 ]
+begin data;
+  dimensions ntax=4 nchar=50;
+  format datatype=dna missing=? gap=-;
+  matrix
+T1  CCAACTCAGAAAAATACGGCGTGTGGAAAGGCTTACTTCTAATGATACGC
+T2  CCAACTCAGAAAAATACGGCGTGTAAAAAGGCTTACTTCTAATGATACGT
+T3  CCAACTCAGTAAAATGCGGCGTGTAAAAAGGCTTACTTTTAGTAATACGC
+T4  CCAATTCAGTAAAATACGGCGTGTAAAAAGGCTTACTTCTAATGGTACGC
+  ;
+end;
+begin mrbayes;
+  set autoclose=yes nowarn=yes seed=3 swapseed=3;
+  lset nst=1 rates=equal;
+  prset statefreqpr=fixed(equal);
+  prset brlenspr=unconstrained:exponential(10.0);
+  mcmc ngen=200000 nruns=1 nchains=2 samplefreq=100 printfreq=200000 filename=c2_iid50_0;
+  sumt burnin=500 conformat=simple;
+end;
