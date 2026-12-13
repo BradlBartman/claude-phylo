@@ -317,14 +317,60 @@ posterior is `1.000000` over all 75,001 samples -- certainty, from a chain that
 never once tested an alternative. For contrast caseA, which does mix, reports
 0.9426 and visits the alternatives.
 
+### Tested against BEAST 2.7.7 -- the slide term
+
+BEAST X needs native BEAGLE, which would not install here. **BEAST 2 is pure
+Java and needs none**, so the slide term was tested there instead
+(`tests/beast2/`). SubtreeSlide was made the **only** topology operator -- no
+Exchange, no WilsonBalding -- so every topology change has to cross the wall,
+which isolates exactly the term MrBayes could not exercise.
+`optimise="false"` pins the window at `w = 0.01`.
+
+| case | kernel | pi(tube w) | bound | measured | measured / bound |
+|---|---|---|---|---|---|
+| caseA weak, logged every generation | uniform | 0.2333 | 15 gens | 1,389 gens | **0.0105** |
+| caseA weak, logged every 10 | uniform | 0.2338 | 15 gens | 1,610 gens | 0.0090 |
+| caseC strong, 20M gens | uniform | 0 of 10,001 | >= 11,334 gens | 0 changes | consistent |
+| caseC strong, 20M gens | **gaussian** (BEAST default) | 0 of 10,001 | >= 11,334 gens | 0 changes | consistent |
+| caseC strong, 200k samples | uniform | 0 of 200,001 | >= 226,666 gens | 0 changes | consistent |
+
+**The bound holds on real BEAST, and it is 95x conservative.** Logging every
+single generation gives 0.00072 escapes per generation against 0.000621 when
+logging every tenth, so the sampling interval hides nothing -- which is the
+check worth doing, since a violation would hide precisely in rapid flips.
+
+Put beside MrBayes this settles which half of the bound is weak:
+
+| | operator class | measured / bound | conservatism |
+|---|---|---|---|
+| MrBayes 3.2.7 | jumps (ExtSPR, NNI, ParsSPR) | 0.944 | **1.06x -- tight** |
+| BEAST 2.7.7 | wall-crossing slide | 0.0105 | **95x -- loose** |
+| own sampler | wall-crossing slide | 0.036-0.062 | 16-28x |
+
+The slide term is loose because being inside the tube is necessary but far from
+sufficient: the slide must also carry the node past its parent *and* be
+accepted, and `pi(tube w)` ignores both. The jump term is tight because `wj * A`
+is nearly the whole story. **Use the jump term; treat the slide term as an
+order-of-magnitude floor.**
+
+In caseC the internal edge never came within nine window-widths of zero
+(minimum 0.0876 against `w` = 0.01) and the topology never changed in 20 million
+generations, under the Gaussian default as well as the uniform kernel. So the
+`gaussian="true"` gap noted below is real in theory and made no difference here.
+
+A trap for anyone instantiating these bounds from a BEAST run: the operator
+table reports `Pr(acc|m)` of 0.74-0.87 for SubtreeSlide, and that is **not** the
+escape rate -- most accepted slides only move a node height. Using it as `A`
+would overstate escape by three orders of magnitude. The rate has to be counted
+from the sampled trees, which is what `scripts/analyze_beast2.py` does.
+
 ### What has not been tested
 
-BEAST itself. BEAST X v10.6.0 is installed and runs, but it needs native
-BEAGLE: its bundled Java fallback (`--java`) hits an unimplemented
-`getSiteLogLikelihoods` in `GeneralBeagleImpl`, and the BEAGLE 4.0.0 CPU plugin
-extracted from the official MSI will not load without a system install. So the
-**slide term is still untested on real software** -- and that is the term the
-validation above shows to be the loose one, so it is the one worth testing.
+BEAST X specifically. v10.6.0 installs and runs but needs native BEAGLE: its
+`--java` fallback hits an unimplemented `getSiteLogLikelihoods` in
+`GeneralBeagleImpl`, and the BEAGLE 4.0.0 MSI fails with error 1603. BEAST 2.7.7
+stands in for it above, which covers the same subtreeSlide geometry but not
+BEAST X's own HMC operators.
 
 One thing the BEAST distribution did settle: BEAUti's default operator weights,
 read from `examples/Benchmarks/benchmark1.xml`, are subtreeSlide 15,

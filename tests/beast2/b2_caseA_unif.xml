@@ -1,0 +1,55 @@
+<beast version='2.0'
+  namespace='beast.pkgmgmt:beast.base.core:beast.base.inference:beast.base.evolution.tree.coalescent:beast.base.inference.util:beast.base.evolution.operator:beast.base.inference.operator:beast.base.evolution.sitemodel:beast.base.evolution.substitutionmodel:beast.base.evolution.likelihood'>
+<!-- SubtreeSlide is the ONLY topology operator: no Exchange, no WilsonBalding.
+     Every topology change must therefore cross the wall, which isolates the
+     slide term of ShaliziPhylo.escape_time_ge_of_mixture.
+     optimise="false" pins the window at 0.01. Strict clock, rate 1. -->
+  <data id="alignment" dataType="nucleotide">
+    <sequence taxon="T1">TCTGACCTCTCTTAGCATAGCTTATCACGTTATAGCGTTGATACCGGCCAGGCAGCGGCCTGGTGTCCACAACACCGATACCTGGTGGGGACTTATTGAGAGGTTGGGCGAAGTTAAAAGTCCGGCTCGACAAGCCCGGCGAACGTTCAC</sequence>
+    <sequence taxon="T2">TGTGACCTCCCTTAGCATTGCTTATCACGTTATAGCGTTGATACCGGCCAGGCAGCGGCCTGGTGTCCACAACACCGATACCTCGAGGGGTCTTATCGAGAGGATGGGCGAAGTTAAAAGTCCGGCACGACAAGCCCGGCGAACGTTCAC</sequence>
+    <sequence taxon="T3">ACTGACTTCTCTTAGGATTACTTATCACGTTATGGCGTTGATACCGGCCAGGCAGCGGCCTGGTGTCCACAACACAGATACTTGGTGGGGTGTTATCGAGAGGATGGGCGAAGTTAAAAGTCCGGGACGACAAGCCCGGCGAACGTTCAC</sequence>
+    <sequence taxon="T4">ACTGACCTCTCTTAGGATTGCTGATCACGTTATAGCGTTGATACCGACCAGGCAGCGGCCTGGTCTCCACAACACCGATAGCTGGTGGGGTCTTATCGAGAGGATGGACAAAGTTAAAAGTCCAGCACGACGAGCCCGGCGCACGCTCAC</sequence>
+  </data>
+  <input spec='beast.base.evolution.substitutionmodel.JukesCantor' id="jc"/>
+  <input spec='SiteModel' id="siteModel"><input name='substModel' idref='jc'/></input>
+  <input spec='TreeLikelihood' id="treeLikelihood">
+    <input name='data' idref="alignment"/><input name='tree' idref="tree"/>
+    <input name='siteModel' idref="siteModel"/>
+  </input>
+  <input spec='beast.base.evolution.tree.ClusterTree' id='tree' clusterType='upgma'>
+    <input name='taxa' idref='alignment'/>
+  </input>
+  <input spec='beast.base.inference.parameter.RealParameter' id="popSize">0.1</input>
+
+  <run spec="MCMC" id="mcmc" chainLength="20000000">
+    <state>
+      <input name='stateNode' idref='popSize'/>
+      <input name='stateNode' idref='tree'/>
+    </state>
+    <distribution spec="CompoundDistribution" id="posterior">
+      <distribution id="coalescent" spec="Coalescent">
+        <treeIntervals spec='beast.base.evolution.tree.TreeIntervals' id='TreeIntervals'>
+          <tree idref="tree"/></treeIntervals>
+        <populationModel spec="ConstantPopulation" id='ConstantPopulation'>
+          <parameter name="popSize" idref="popSize"/></populationModel>
+      </distribution>
+      <distribution id='likelihood' idref="treeLikelihood"/>
+    </distribution>
+
+    <operator spec='SubtreeSlide' id='slide' weight="15" gaussian="false" size="0.01" optimise="false">
+      <tree idref="tree"/></operator>
+    <operator spec='Uniform' id='heights' weight="30"><tree idref="tree"/></operator>
+    <operator id='treeScaler' spec='ScaleOperator' scaleFactor="0.75" weight="3" optimise="false">
+      <tree idref="tree"/></operator>
+    <operator id='popSizeScaler' spec='ScaleOperator' scaleFactor="0.75" weight="3" optimise="false">
+      <parameter idref="popSize"/></operator>
+
+    <logger logEvery="2000" fileName="b2_caseA_unif.log">
+      <log idref="posterior"/><log idref="likelihood"/><log idref="coalescent"/>
+      <log idref="popSize"/>
+      <log spec='beast.base.evolution.tree.TreeStatLogger' tree='@tree'/>
+    </logger>
+    <logger logEvery="2000" fileName="b2_caseA_unif.trees"><log idref="tree"/></logger>
+    <logger logEvery="2000000"><log idref="posterior"/><log idref="likelihood"/></logger>
+  </run>
+</beast>

@@ -1,0 +1,28 @@
+=== BEAST 2.7.7  b2_caseC_unif ===
+Operator                         Tuning    #accept    #reject      Pr(m)  Pr(acc|m)
+SubtreeSlide(slide)             0.01000    4351157    1533451    0.29412    0.73941 Try increasing size to about 0.02
+Uniform(heights)                      -    1142964   10617905    0.58824    0.09718 
+ScaleOperator(treeScaler)       0.75000     270710     906178    0.05882    0.23002 
+ScaleOperator(popSizeScaler)    0.75000     991614     186022    0.05882    0.84204 Try setting scaleFactor to about 0.562
+
+=== BEAST 2.7.7  b2_caseC_gauss ===
+Operator                         Tuning    #accept    #reject      Pr(m)  Pr(acc|m)
+SubtreeSlide(slide)             0.01000    2397108    3487123    0.29412    0.40738 Try increasing size to about 0.017
+Uniform(heights)                      -    1141904   10622689    0.58824    0.09706 
+ScaleOperator(treeScaler)       0.75000     269590     905935    0.05882    0.22934 
+ScaleOperator(popSizeScaler)    0.75000     989481     186171    0.05882    0.84164 Try setting scaleFactor to about 0.562
+
+=== BEAST 2.7.7  b2_caseA_unif ===
+Operator                         Tuning    #accept    #reject      Pr(m)  Pr(acc|m)
+SubtreeSlide(slide)             0.01000    5111339     771443    0.29412    0.86886 Try increasing size to about 0.02
+Uniform(heights)                      -    6468245    5294815    0.58824    0.54988 
+ScaleOperator(treeScaler)       0.75000     807080     370381    0.05882    0.68544 Try setting scaleFactor to about 0.562
+ScaleOperator(popSizeScaler)    0.75000     990516     186182    0.05882    0.84178 Try setting scaleFactor to about 0.562
+
+=== BEAST 2.7.7  b2_caseA_every1 ===
+Operator                         Tuning    #accept    #reject      Pr(m)  Pr(acc|m)
+SubtreeSlide(slide)             0.01000      76429      11581    0.29412    0.86841 Try increasing size to about 0.02
+Uniform(heights)                      -      96459      80364    0.58824    0.54551 
+ScaleOperator(treeScaler)       0.75000      12022       5462    0.05882    0.68760 Try setting scaleFactor to about 0.562
+ScaleOperator(popSizeScaler)    0.75000      14865       2819    0.05882    0.84059 Try setting scaleFactor to about 0.562
+
