@@ -785,7 +785,33 @@ One positive sits inside that negative. In the regime *inside* Theorem 1.1's hyp
 NNI/SPR/TBR also converge from every start, where Štefankovič & Vigoda proved it only for heat bath
 SPR — one data point for the operator-independence the drift theorem above predicts.
 
-The 8-taxon per-operator sweep is a separate matter and is reported separately.
+**Result at 8 taxa: no trapping either, and the operators are indistinguishable.** 216 runs --
+24 configurations x 3 operators (NNI, SPR, TBR, one activated per run via `propset`) x 3 starts,
+`N = 5000`, 400,000 generations.
+
+| operator | found generating tree | mean PP | mean acceptance | mean topologies | mean changes |
+|---|---|---|---|---|---|
+| NNI | 58/72 | 0.794 | 3.05% | 14.9 | 372 |
+| SPR | 60/72 | 0.791 | 2.35% | 15.5 | 387 |
+| TBR | 59/72 | 0.792 | 1.59% | 16.8 | 362 |
+
+Not one run of the 216 both failed to reach the generating tree *and* failed to move: the three runs
+with zero topology changes all started at or immediately reached the generating tree. The 14 or so
+misses per operator are the diffuse near-star configurations again, not traps.
+
+This **refutes a prediction recorded here before the sweep ran** -- that NNI would trap where SPR
+and TBR would not, on the grounds that Štefankovič and Vigoda report trees where no NNI neighbour
+strictly improves the parsimony score and say they are "uncertain as to whether Theorem 1.1 holds
+for a Markov chain based on NNI transitions". At 8 taxa NNI is within noise of SPR and TBR on every
+measure except acceptance rate, which falls in the order NNI > SPR > TBR exactly as the
+aggressiveness of the moves predicts. A local optimum of the *score* evidently need not be a trap
+for the *chain*, because the chain is not a greedy optimizer: it accepts uphill moves.
+
+That is a second data point for the operator-independence the drift theorem above predicts, and it
+is the sense in which these negative results are informative rather than merely inconclusive. What
+they do **not** establish is that no bad example exists -- only that none appears at 6 or 8 taxa in
+the configurations swept, which is where the move sets first differ and where exhaustive search is
+still cheap.
 
 ## Pruning
 
