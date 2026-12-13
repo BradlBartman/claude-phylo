@@ -896,10 +896,33 @@ The proofs here have now been checked against three Mathlib revisions -- `6ebcce
 build from source at this pin (9,070 jobs, 421 oleans) because Reservoir indexes the project only
 up to toolchain `v4.36.0-rc1` and its download cache will not serve a commit pin.
 
-**What using them still needs.** Tau Ceti states these results for `Kernel α α` with `Measure`,
-the measure-theoretic idiom; `MCMC.lean` is elementary finite matrices, `P : V → V → ℝ` with
-`π : V → ℝ` on a `Fintype`. Their `bottleneckRatioOf π A = (π ⊗ₘ κ).real (A ×ˢ Aᶜ) / π.real A` is
-the same quantity as `flowOut S / π S` here, but *proving* so means building the kernel and the
-measure from the finite data and identifying the composition measure on a product set. Until that
-bridge exists the dependency is resolved and verified but not yet load-bearing, and the bottleneck
-machinery in `MCMC.lean` is still what the results here rest on.
+**Using them: the bridge (`TauCetiBridge.lean`).** Tau Ceti states these results for
+`Kernel α α` with `Measure`; `MCMC.lean` is elementary finite matrices, `P : V → V → ℝ` with
+`π : V → ℝ` on a `Fintype`, because that is what the phylogenetic arguments need and it keeps the
+proofs free of measure theory. The bridge translates.
+
+| Result | Statement |
+|---|---|
+| `toMeasure`, `toKernel` | the measure and kernel built from a weight vector and a transition matrix |
+| `sum_smul_dirac_apply` | a sum of weighted Diracs on a finite set: only its points contribute |
+| `toMeasure_real` | `(toMeasure π).real ↑A = ∑ x ∈ A, π x` |
+| `isMarkovKernel_toKernel` | a stochastic matrix gives a Markov kernel |
+| `setLIntegral_toMeasure` | `∫⁻ a in ↑A, f a ∂(toMeasure π) = ∑ x ∈ A, ofReal (π x) * f x` |
+| **`compProd_prod_real`** | the edge measure of a product: `(π ⊗ₘ κ).real (↑A ×ˢ ↑B) = ∑_{A} ∑_{B} π x · P x y` |
+| **`bottleneckRatioOf_eq`** | **`bottleneckRatioOf (toKernel P) (toMeasure π) ↑A = flowOut P π A / ∑_{A} π x`** |
+
+The last is the point. `MCMC.lean` bounds `flowOut P π S`, the equilibrium flow out of a region of
+tree space, and Tau Ceti's `bottleneckRatioOf` is defined through the composition measure
+`π ⊗ₘ κ`. They are the same number. So an upper bound on the flow out of a phylogenetic barrier is
+an upper bound on Tau Ceti's `Φ(A)`, and through
+`ceil_one_div_four_mul_bottleneckRatio_le_mixingTime` a lower bound on the mixing time -- their
+theorem, applied to barriers estimated here.
+
+Everything is stated for a `Finset` coerced to a `Set`, which both avoids a decidability
+hypothesis on set membership and matches the `Finset`-indexed `flowOut`.
+
+**Still open.** The mixing-time corollary itself needs `(toKernel P).Invariant (toMeasure π)` from
+`IsChain P π` -- stationarity in the kernel idiom -- which is not yet proved, so the final step
+from a flow bound to a mixing-time bound is assembled by hand rather than by a single theorem. And
+`MCMC.lean`'s own bottleneck machinery is kept rather than replaced: it is what the elementary
+arguments use, and the bridge makes the two agree rather than making either redundant.

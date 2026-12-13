@@ -1,3 +1,4 @@
+import ShaliziPhylo.TauCetiBridge
 import ShaliziPhylo.Parsimony
 import ShaliziPhylo.Integrated
 import ShaliziPhylo.Patterns
@@ -101,3 +102,11 @@ import ShaliziPhylo.TreeSpace
 #print axioms ShaliziPhylo.Parsimony.sum_pow_le_total_mul
 #print axioms ShaliziPhylo.Parsimony.mul_pow_le_sum_pow
 #print axioms ShaliziPhylo.Parsimony.sum_pow_lt_of_exponent_lt
+
+-- The Tau Ceti bridge: finite chains as kernels, and the bottleneck correspondence
+#print axioms ShaliziPhylo.Bridge.sum_smul_dirac_apply
+#print axioms ShaliziPhylo.Bridge.toMeasure_real
+#print axioms ShaliziPhylo.Bridge.isMarkovKernel_toKernel
+#print axioms ShaliziPhylo.Bridge.setLIntegral_toMeasure
+#print axioms ShaliziPhylo.Bridge.compProd_prod_real
+#print axioms ShaliziPhylo.Bridge.bottleneckRatioOf_eq
