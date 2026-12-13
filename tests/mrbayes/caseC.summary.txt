@@ -1,0 +1,23 @@
+=== MrBayes 3.2.7a, caseC, 20,000,000 generations, 1 chain, no MC3 ===
+      The MCMC sampler will use the following moves:
+         With prob.  Chain will use move
+           11.11 %   ExtSPR(Tau,V)
+           11.11 %   NNI(Tau,V)
+           11.11 %   ParsSPR(Tau,V)
+           44.44 %   Multiplier(V)
+           15.56 %   Nodeslider(V)
+            6.67 %   TLMultiplier(V)
+
+      Acceptance rates for the moves:
+         With prob.   (last 100)   chain accepted proposals by move
+             0.0 %     (  0 %)     ExtSPR(Tau,V)
+             0.0 %     (  0 %)     NNI(Tau,V)
+             0.0 %     (  0 %)     ParsSPR(Tau,V)
+            25.8 %     ( 22 %)     Multiplier(V)
+             8.1 %     ( 10 %)     Nodeslider(V)
+            25.6 %     ( 30 %)     TLMultiplier(V)
+      Setting burn-in to 10000
+--- topology posterior (.tstat) ---
+[ID: 0344555605]
+ID	#obs	Probability(=s)
+5		75001	1.000000e+000

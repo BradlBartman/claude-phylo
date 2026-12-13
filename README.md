@@ -194,7 +194,7 @@ Instantiates `escape_time_ge_of_mixture` from what a finished BEAST or MrBayes
 run already reports. Stdlib Python only.
 
     python scripts/escape_time.py --branch-lengths run.log --column branch.contested \
-        --window 0.005 --slide-weight 15 --jump-weight 3 --other-weight 30 \
+        --window 0.005 --slide-weight 15 --jump-weight 21 --other-weight 36 \
         --jump-accept 1e-9 --generations 100000000 --ess 400 --chains 4 --temp 0.1
 
 Inputs, all of them things you have: posterior samples of the contested internal
@@ -282,14 +282,63 @@ bound of 51,200 iterations -- capped by `3/n`, and the chain really did exceed
 500,000 -- while the gamma extrapolation correctly reports the slide route as
 negligible and the jump term as the only one that matters.
 
+### Tested against MrBayes 3.2.7
+
+MrBayes 3.2.7a was run on the same simulated alignments (`tests/mrbayes/`),
+20,000,000 generations, one chain, MC3 off, JC69, Exp(10) branch prior --
+matching the sampler above. Its reported per-move acceptance rates give the
+measured escape rate directly, with no instrumentation.
+
+MrBayes's own default topology weights, from its startup report: ExtSPR
+11.11%, NNI 11.11%, ParsSPR 11.11%, so **33.33% of all proposals are topology
+moves**; the rest are Multiplier 44.44%, Nodeslider 15.56%, TLMultiplier 6.67%.
+
+| | ExtSPR | NNI | ParsSPR | measured rate | bound | measured / bound |
+|---|---|---|---|---|---|---|
+| caseA, 2 informative sites | 8.2% | 8.3% | 7.0% | 0.02611 | 0.02766 | **0.944** |
+| caseC, 194 informative sites | 0.0% | 0.0% | 0.0% | 0 observed | < 1.5e-7 | consistent |
+
+**On real MrBayes the bound is tight to 6%**, against 16-28x conservative for
+the wall-crossing sampler above. The reason is structural: all three of
+MrBayes's default topology moves are **jumps**, not height-crossing slides.
+The loose term -- the tube mass, which ignores acceptance -- does not apply to
+MrBayes at all, and the jump term `wj * A` is nearly exact. Anyone reading
+these bounds for MrBayes should use the jump term and ignore the slide term.
+
+In caseC, **0 of 6,666,000 topology proposals were accepted in 20 million
+generations.** By the rule of three that certifies `A < 4.5e-7`, hence an
+escape time of at least 6.7 million generations -- computed from the run's own
+output, with no simulation. The chain ran three times that and never moved.
+
+The diagnostic trap is visible in the same output: while no topology move was
+ever accepted, the branch-length moves were accepted at 25.8%, 8.1% and 25.6%.
+Continuous-parameter diagnostics look healthy. And the reported topology
+posterior is `1.000000` over all 75,001 samples -- certainty, from a chain that
+never once tested an alternative. For contrast caseA, which does mix, reports
+0.9426 and visits the alternatives.
+
 ### What has not been tested
 
-BEAST and MrBayes themselves. Neither is installed here and there is no JRE, so
-running BEAST would need a Java install and MrBayes a binary download. The
-operators above are faithful analogues and the wall structure is identical, but
-these are not those programs. MrBayes is the tractable next step: it prints
-per-move acceptance rates, so the measured escape rate is directly comparable
-to the bound without any instrumentation.
+BEAST itself. BEAST X v10.6.0 is installed and runs, but it needs native
+BEAGLE: its bundled Java fallback (`--java`) hits an unimplemented
+`getSiteLogLikelihoods` in `GeneralBeagleImpl`, and the BEAGLE 4.0.0 CPU plugin
+extracted from the official MSI will not load without a system install. So the
+**slide term is still untested on real software** -- and that is the term the
+validation above shows to be the loose one, so it is the one worth testing.
+
+One thing the BEAST distribution did settle: BEAUti's default operator weights,
+read from `examples/Benchmarks/benchmark1.xml`, are subtreeSlide 15,
+narrowExchange 15, wideExchange 3, wilsonBalding 3, uniform 30. An earlier
+version of the example above used `--jump-weight 3`, counting only
+wilsonBalding; narrowExchange and wideExchange are jumps too, so the jump
+weight is 21, not 3. The jump route in BEAST matters far more than that example
+implied, and the example is corrected.
+
+Also worth flagging for anyone applying `WallConfined` to BEAST: subtreeSlide's
+default is `gaussian="true"`, whose kernel has unbounded support. There is then
+no hard window `w` and the tube is all of space, so the theorem as stated
+applies literally only to `gaussian="false"`. A Gaussian version would need the
+tube mass replaced by a tail integral.
 
 ## Modelling choices
 
