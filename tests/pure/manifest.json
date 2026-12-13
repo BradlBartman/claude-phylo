@@ -1,0 +1,382 @@
+[
+ {
+  "tag": "c00",
+  "tree": "snowflake",
+  "regime": "A",
+  "t_int": 0.02,
+  "t_ext": 0.02,
+  "N": 2000,
+  "ngen": 1000000,
+  "generating": "((t1,t2),(t3,t4),(t5,t6))",
+  "pct_constant": 84.0,
+  "starts": [
+   "snow123456",
+   "snow135246",
+   "snow142536",
+   "cat123456",
+   "cat214365",
+   "cat162534"
+  ]
+ },
+ {
+  "tag": "c01",
+  "tree": "caterpillar",
+  "regime": "A",
+  "t_int": 0.02,
+  "t_ext": 0.02,
+  "N": 2000,
+  "ngen": 1000000,
+  "generating": "((t1,t2),t3,((t4,t5),t6))",
+  "pct_constant": 83.1,
+  "starts": [
+   "snow123456",
+   "snow135246",
+   "snow142536",
+   "cat123456",
+   "cat214365",
+   "cat162534"
+  ]
+ },
+ {
+  "tag": "c02",
+  "tree": "snowflake",
+  "regime": "A",
+  "t_int": 0.01,
+  "t_ext": 0.02,
+  "N": 2000,
+  "ngen": 1000000,
+  "generating": "((t1,t2),(t3,t4),(t5,t6))",
+  "pct_constant": 87.0,
+  "starts": [
+   "snow123456",
+   "snow135246",
+   "snow142536",
+   "cat123456",
+   "cat214365",
+   "cat162534"
+  ]
+ },
+ {
+  "tag": "c03",
+  "tree": "caterpillar",
+  "regime": "A",
+  "t_int": 0.01,
+  "t_ext": 0.02,
+  "N": 2000,
+  "ngen": 1000000,
+  "generating": "((t1,t2),t3,((t4,t5),t6))",
+  "pct_constant": 86.0,
+  "starts": [
+   "snow123456",
+   "snow135246",
+   "snow142536",
+   "cat123456",
+   "cat214365",
+   "cat162534"
+  ]
+ },
+ {
+  "tag": "c04",
+  "tree": "snowflake",
+  "regime": "A",
+  "t_int": 0.05,
+  "t_ext": 0.05,
+  "N": 2000,
+  "ngen": 1000000,
+  "generating": "((t1,t2),(t3,t4),(t5,t6))",
+  "pct_constant": 64.1,
+  "starts": [
+   "snow123456",
+   "snow135246",
+   "snow142536",
+   "cat123456",
+   "cat214365",
+   "cat162534"
+  ]
+ },
+ {
+  "tag": "c05",
+  "tree": "caterpillar",
+  "regime": "A",
+  "t_int": 0.05,
+  "t_ext": 0.05,
+  "N": 2000,
+  "ngen": 1000000,
+  "generating": "((t1,t2),t3,((t4,t5),t6))",
+  "pct_constant": 64.2,
+  "starts": [
+   "snow123456",
+   "snow135246",
+   "snow142536",
+   "cat123456",
+   "cat214365",
+   "cat162534"
+  ]
+ },
+ {
+  "tag": "c06",
+  "tree": "snowflake",
+  "regime": "A",
+  "t_int": 0.025,
+  "t_ext": 0.05,
+  "N": 2000,
+  "ngen": 1000000,
+  "generating": "((t1,t2),(t3,t4),(t5,t6))",
+  "pct_constant": 69.0,
+  "starts": [
+   "snow123456",
+   "snow135246",
+   "snow142536",
+   "cat123456",
+   "cat214365",
+   "cat162534"
+  ]
+ },
+ {
+  "tag": "c07",
+  "tree": "caterpillar",
+  "regime": "A",
+  "t_int": 0.025,
+  "t_ext": 0.05,
+  "N": 2000,
+  "ngen": 1000000,
+  "generating": "((t1,t2),t3,((t4,t5),t6))",
+  "pct_constant": 68.2,
+  "starts": [
+   "snow123456",
+   "snow135246",
+   "snow142536",
+   "cat123456",
+   "cat214365",
+   "cat162534"
+  ]
+ },
+ {
+  "tag": "c08",
+  "tree": "snowflake",
+  "regime": "A",
+  "t_int": 0.1,
+  "t_ext": 0.1,
+  "N": 2000,
+  "ngen": 1000000,
+  "generating": "((t1,t2),(t3,t4),(t5,t6))",
+  "pct_constant": 41.2,
+  "starts": [
+   "snow123456",
+   "snow135246",
+   "snow142536",
+   "cat123456",
+   "cat214365",
+   "cat162534"
+  ]
+ },
+ {
+  "tag": "c09",
+  "tree": "caterpillar",
+  "regime": "A",
+  "t_int": 0.1,
+  "t_ext": 0.1,
+  "N": 2000,
+  "ngen": 1000000,
+  "generating": "((t1,t2),t3,((t4,t5),t6))",
+  "pct_constant": 42.5,
+  "starts": [
+   "snow123456",
+   "snow135246",
+   "snow142536",
+   "cat123456",
+   "cat214365",
+   "cat162534"
+  ]
+ },
+ {
+  "tag": "c10",
+  "tree": "snowflake",
+  "regime": "A",
+  "t_int": 0.05,
+  "t_ext": 0.1,
+  "N": 2000,
+  "ngen": 1000000,
+  "generating": "((t1,t2),(t3,t4),(t5,t6))",
+  "pct_constant": 47.5,
+  "starts": [
+   "snow123456",
+   "snow135246",
+   "snow142536",
+   "cat123456",
+   "cat214365",
+   "cat162534"
+  ]
+ },
+ {
+  "tag": "c11",
+  "tree": "caterpillar",
+  "regime": "A",
+  "t_int": 0.05,
+  "t_ext": 0.1,
+  "N": 2000,
+  "ngen": 1000000,
+  "generating": "((t1,t2),t3,((t4,t5),t6))",
+  "pct_constant": 46.5,
+  "starts": [
+   "snow123456",
+   "snow135246",
+   "snow142536",
+   "cat123456",
+   "cat214365",
+   "cat162534"
+  ]
+ },
+ {
+  "tag": "c12",
+  "tree": "snowflake",
+  "regime": "B",
+  "t_int": 0.001,
+  "t_ext": 0.1,
+  "N": 2000,
+  "ngen": 1000000,
+  "generating": "((t1,t2),(t3,t4),(t5,t6))",
+  "pct_constant": 55.1,
+  "starts": [
+   "snow123456",
+   "snow135246",
+   "snow142536",
+   "cat123456",
+   "cat214365",
+   "cat162534"
+  ]
+ },
+ {
+  "tag": "c13",
+  "tree": "caterpillar",
+  "regime": "B",
+  "t_int": 0.001,
+  "t_ext": 0.1,
+  "N": 2000,
+  "ngen": 1000000,
+  "generating": "((t1,t2),t3,((t4,t5),t6))",
+  "pct_constant": 55.2,
+  "starts": [
+   "snow123456",
+   "snow135246",
+   "snow142536",
+   "cat123456",
+   "cat214365",
+   "cat162534"
+  ]
+ },
+ {
+  "tag": "c14",
+  "tree": "snowflake",
+  "regime": "B",
+  "t_int": 0.005,
+  "t_ext": 0.1,
+  "N": 2000,
+  "ngen": 1000000,
+  "generating": "((t1,t2),(t3,t4),(t5,t6))",
+  "pct_constant": 53.8,
+  "starts": [
+   "snow123456",
+   "snow135246",
+   "snow142536",
+   "cat123456",
+   "cat214365",
+   "cat162534"
+  ]
+ },
+ {
+  "tag": "c15",
+  "tree": "caterpillar",
+  "regime": "B",
+  "t_int": 0.005,
+  "t_ext": 0.1,
+  "N": 2000,
+  "ngen": 1000000,
+  "generating": "((t1,t2),t3,((t4,t5),t6))",
+  "pct_constant": 54.6,
+  "starts": [
+   "snow123456",
+   "snow135246",
+   "snow142536",
+   "cat123456",
+   "cat214365",
+   "cat162534"
+  ]
+ },
+ {
+  "tag": "c16",
+  "tree": "snowflake",
+  "regime": "B",
+  "t_int": 0.001,
+  "t_ext": 0.3,
+  "N": 2000,
+  "ngen": 1000000,
+  "generating": "((t1,t2),(t3,t4),(t5,t6))",
+  "pct_constant": 18.5,
+  "starts": [
+   "snow123456",
+   "snow135246",
+   "snow142536",
+   "cat123456",
+   "cat214365",
+   "cat162534"
+  ]
+ },
+ {
+  "tag": "c17",
+  "tree": "caterpillar",
+  "regime": "B",
+  "t_int": 0.001,
+  "t_ext": 0.3,
+  "N": 2000,
+  "ngen": 1000000,
+  "generating": "((t1,t2),t3,((t4,t5),t6))",
+  "pct_constant": 17.1,
+  "starts": [
+   "snow123456",
+   "snow135246",
+   "snow142536",
+   "cat123456",
+   "cat214365",
+   "cat162534"
+  ]
+ },
+ {
+  "tag": "c18",
+  "tree": "snowflake",
+  "regime": "B",
+  "t_int": 0.005,
+  "t_ext": 0.3,
+  "N": 2000,
+  "ngen": 1000000,
+  "generating": "((t1,t2),(t3,t4),(t5,t6))",
+  "pct_constant": 19.6,
+  "starts": [
+   "snow123456",
+   "snow135246",
+   "snow142536",
+   "cat123456",
+   "cat214365",
+   "cat162534"
+  ]
+ },
+ {
+  "tag": "c19",
+  "tree": "caterpillar",
+  "regime": "B",
+  "t_int": 0.005,
+  "t_ext": 0.3,
+  "N": 2000,
+  "ngen": 1000000,
+  "generating": "((t1,t2),t3,((t4,t5),t6))",
+  "pct_constant": 17.5,
+  "starts": [
+   "snow123456",
+   "snow135246",
+   "snow142536",
+   "cat123456",
+   "cat214365",
+   "cat162534"
+  ]
+ }
+]

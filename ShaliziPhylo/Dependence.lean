@@ -1,31 +1,26 @@
 /-
-**Theorem 2 — Effective information under dependence.**
+**Dependence: the site process and its second moments.**
 
-Sites `Y i : Ω → α` with a common marginal law and pairwise lag-`D` independence
-(`Y i ⟂ Y j` whenever `j > i + D`).  Blocks of `m` dependent characters that are independent
-across blocks satisfy this with `D = m - 1` (`BlockIndep.lagIndep`).
+Infrastructure for `Mixing.lean`, which holds the theorems.  Sites `Y i : Ω → α` with a common
+marginal law, the centred statistics `gMean` / `gVar`, the empirical pattern frequencies, and the
+two independence hypotheses:
 
-* `integral_sq_sum_centered_le` : `E[(∑_{i<n} (g(Yᵢ) - E g))²] ≤ (2D+1) · n · Var g`
-  (long-run variance inflation at most `2D + 1`).
-* `integral_sum_sq_empFreq_le`  : `E ‖p̂ₙ - p*‖₂² ≤ (2D+1)(1 - 1/K) / n`, `K = |α|`.
-  So the data carry the information of only `n / (2D + 1)` independent sites.
-* `topology_error_bound`        : if the best parameter `θ†` beats every parameter off the
-  topology class `A` by a per-site margin `Δ`, then
-  `P(some θ ∉ A has likelihood ≥ θ†) ≤ 4 (2D+1)(K-1) L² / (n Δ²)`.
-* Alphabet instances: site patterns on `N` taxa over nucleotides (`4^N` patterns), amino acids
-  and Foldseek 3Di states (`20^N` patterns), for blocks of `m` dependent characters
-  (factor `2m - 1`).
+* `LagIndep Pr Y D`   : `Y i ⟂ Y j` whenever `j > i + D`.
+* `BlockIndep Pr Y m` : blocks of `m` characters, independent across blocks; this gives
+  `LagIndep` with `D = m - 1` (`BlockIndep.lagIndep`).
 
-**Scope.**  `LagIndep` says sites separated by more than `D` are *exactly* independent.  That is
-satisfied by concatenated loci -- each locus a block, `D = m - 1` -- which is what
-`integral_sum_sq_empFreq_le_loci` below is about, and it is the dependence that matters for
-multi-locus datasets under incomplete lineage sorting.
+The bounds these hypotheses imply are **not** here.  They are corollaries of the correlation-decay
+theorems in `Mixing.lean` -- `integral_sq_sum_centered_le`, `integral_sum_sq_empFreq_le` and
+`topology_error_bound` are proved there from the general versions, via `LagIndep.corrDecay` and
+`inflation_lagProfile_le`, rather than separately.
 
-It is **not** satisfied by an indel process.  The affine-gap pairwise HMMs of Redelings & Suchard
+**Scope.**  `LagIndep` says sites separated by more than `D` are *exactly* independent.  That holds
+for concatenated loci -- each locus a block -- which is the dependence that matters for multi-locus
+data under incomplete lineage sorting.
+
+It does **not** hold for an indel process.  The affine-gap pairwise HMMs of Redelings & Suchard
 (2005), behind BAli-Phy, couple every pair of columns with correlation decaying geometrically but
-never reaching zero, so no `D` works and nothing in this file applies to a joint
-alignment-and-phylogeny model.  Use `Mixing.geomProfile` and `Mixing.inflation_geomProfile_le`
-there instead.
+never reaching zero, so no `D` works.  Use `Mixing.geomProfile` there instead.
 
 A deeper limitation applies to this file, `Patterns.lean` and `Mixing.lean` alike: all three take a
 site process `Y : ℕ → Ω → α` as given, which presupposes a fixed alignment.  When the alignment is
@@ -152,40 +147,6 @@ lemma integral_centered_mul_le (i j : ℕ) :
           integral_centered_sq g hY hid]
         ring
 
-/-- **Variance inflation under lag-`D` dependence**: the partial sums of a bounded function of
-the sites have second moment at most `(2D + 1) n σ²`. -/
-theorem integral_sq_sum_centered_le {D : ℕ} (hind : LagIndep Pr Y D) (n : ℕ) :
-    ∫ ω, (∑ i ∈ range n, (g (Y i ω) - gMean Pr Y g)) ^ 2 ∂Pr
-      ≤ (2 * D + 1) * n * gVar Pr Y g := by
-  have hv := gVar_nonneg g hY hid
-  calc ∫ ω, (∑ i ∈ range n, (g (Y i ω) - gMean Pr Y g)) ^ 2 ∂Pr
-      = ∫ ω, ∑ i ∈ range n, ∑ j ∈ range n,
-          (g (Y i ω) - gMean Pr Y g) * (g (Y j ω) - gMean Pr Y g) ∂Pr := by
-        congr 1; funext ω; rw [sq, Finset.sum_mul_sum]
-    _ = ∑ i ∈ range n, ∑ j ∈ range n,
-          ∫ ω, (g (Y i ω) - gMean Pr Y g) * (g (Y j ω) - gMean Pr Y g) ∂Pr := by
-        rw [integral_finsetSum _ fun i _ =>
-          integrable_finsetSum _ fun j _ => integrable_centered_mul g hY hid i j]
-        refine Finset.sum_congr rfl fun i _ => ?_
-        rw [integral_finsetSum _ fun j _ => integrable_centered_mul g hY hid i j]
-    _ ≤ ∑ i ∈ range n, ∑ j ∈ range n,
-          (if ¬ (i + D < j) ∧ ¬ (j + D < i) then gVar Pr Y g else 0) := by
-        refine Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ => ?_
-        split_ifs with hnear
-        · exact integral_centered_mul_le g hY hid i j
-        · rcases not_and_or.1 hnear with h | h
-          · exact (integral_centered_mul_far g hY hid hind (not_not.1 h)).le
-          · rw [show (fun ω => (g (Y i ω) - gMean Pr Y g) * (g (Y j ω) - gMean Pr Y g))
-                = (fun ω => (g (Y j ω) - gMean Pr Y g) * (g (Y i ω) - gMean Pr Y g)) by
-                  funext ω; ring]
-            exact (integral_centered_mul_far g hY hid hind (not_not.1 h)).le
-    _ ≤ ∑ _i ∈ range n, ((2 * D + 1 : ℕ) : ℝ) * gVar Pr Y g := by
-        refine Finset.sum_le_sum fun i _ => ?_
-        rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
-        exact mul_le_mul_of_nonneg_right (by exact_mod_cast card_near_le D n i) hv
-    _ = (2 * D + 1) * n * gVar Pr Y g := by
-        rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul]; push_cast; ring
-
 end Moments
 
 /-! ### Empirical pattern frequencies -/
@@ -235,21 +196,6 @@ lemma empFreq_sub_eq {n : ℕ} (hn : 0 < n) (x : α) (ω : Ω) :
   rw [this]
   rfl
 
-/-- **Effective information (L² rate) for one pattern.** -/
-theorem integral_sq_empFreq_le {D : ℕ} (hind : LagIndep Pr Y D) {n : ℕ} (hn : 0 < n) (x : α) :
-    ∫ ω, (empFreq (fun i => Y i ω) n x - trueLaw Pr Y x) ^ 2 ∂Pr
-      ≤ (2 * D + 1) * (trueLaw Pr Y x * (1 - trueLaw Pr Y x)) / n := by
-  have hn' : (0 : ℝ) < n := by exact_mod_cast hn
-  simp_rw [empFreq_sub_eq hY hid hn x, mul_pow]
-  rw [integral_const_mul]
-  have := integral_sq_sum_centered_le (patInd x) hY hid hind n
-  rw [gVar_patInd hY hid] at this
-  calc ((n : ℝ)⁻¹) ^ 2 * ∫ ω, (∑ i ∈ range n, (patInd x (Y i ω) - gMean Pr Y (patInd x))) ^ 2 ∂Pr
-      ≤ ((n : ℝ)⁻¹) ^ 2 * ((2 * D + 1) * n * (trueLaw Pr Y x * (1 - trueLaw Pr Y x))) :=
-        mul_le_mul_of_nonneg_left this (by positivity)
-    _ = (2 * D + 1) * (trueLaw Pr Y x * (1 - trueLaw Pr Y x)) / n := by
-        field_simp
-
 lemma integrable_sq_empFreq {n : ℕ} (hn : 0 < n) (x : α) :
     Integrable (fun ω => (empFreq (fun i => Y i ω) n x - trueLaw Pr Y x) ^ 2) Pr := by
   simp_rw [empFreq_sub_eq hY hid hn x, mul_pow]
@@ -257,37 +203,6 @@ lemma integrable_sq_empFreq {n : ℕ} (hn : 0 < n) (x : α) :
   simp_rw [sq, Finset.sum_mul_sum]
   exact integrable_finsetSum _ fun i _ => integrable_finsetSum _ fun j _ =>
     integrable_centered_mul (patInd x) hY hid i j
-
-/-- **Theorem 2 (L² form).**  Under lag-`D` dependence the empirical pattern distribution
-converges at rate `E ‖p̂ₙ - p*‖₂² ≤ (2D + 1)(1 - 1/K)/n`, `K = |α|` the number of site patterns:
-the effective number of independent sites is `n / (2D + 1)`. -/
-theorem integral_sum_sq_empFreq_le {D : ℕ} (hind : LagIndep Pr Y D) {n : ℕ} (hn : 0 < n) :
-    ∫ ω, ∑ x, (empFreq (fun i => Y i ω) n x - trueLaw Pr Y x) ^ 2 ∂Pr
-      ≤ (2 * D + 1) * (1 - 1 / (Fintype.card α : ℝ)) / n := by
-  have hn' : (0 : ℝ) < n := by exact_mod_cast hn
-  have hK : (0 : ℝ) < Fintype.card α := by
-    have : Nonempty α := by
-      by_contra h
-      rw [not_nonempty_iff] at h
-      have := sum_trueLaw hY hid (Y := Y)
-      simp at this
-    exact_mod_cast Fintype.card_pos
-  rw [integral_finsetSum _ fun x _ => integrable_sq_empFreq hY hid hn x]
-  calc ∑ x, ∫ ω, (empFreq (fun i => Y i ω) n x - trueLaw Pr Y x) ^ 2 ∂Pr
-      ≤ ∑ x, (2 * D + 1) * (trueLaw Pr Y x * (1 - trueLaw Pr Y x)) / n :=
-        Finset.sum_le_sum fun x _ => integral_sq_empFreq_le hY hid hind hn x
-    _ = (2 * D + 1) * (1 - ∑ x, trueLaw Pr Y x ^ 2) / n := by
-        rw [← Finset.sum_div, ← Finset.mul_sum]
-        congr 2
-        simp only [mul_sub, mul_one, Finset.sum_sub_distrib, sum_trueLaw hY hid, sq]
-    _ ≤ (2 * D + 1) * (1 - 1 / (Fintype.card α : ℝ)) / n := by
-        have hcs := sq_sum_le_card_mul_sum_sq (s := (univ : Finset α)) (f := trueLaw Pr Y)
-        rw [sum_trueLaw hY hid, Finset.card_univ] at hcs
-        have h1 : 1 / (Fintype.card α : ℝ) ≤ ∑ x, trueLaw Pr Y x ^ 2 := by
-          rw [div_le_iff₀ hK]; linarith
-        apply div_le_div_of_nonneg_right _ hn'.le
-        apply mul_le_mul_of_nonneg_left _ (by positivity)
-        linarith
 
 end Frequencies
 
@@ -314,109 +229,9 @@ lemma sq_dev_le (P : Θ → α → ℝ) {L : ℝ} (hL : ∀ θ x, |log (P θ x)|
 variable {Y : ℕ → Ω → α} (hY : ∀ i, Measurable (Y i)) (hid : ∀ i, IdentDistrib (Y i) (Y 0) Pr Pr)
 include hY hid
 
-lemma measurable_sum_sq_empFreq (n : ℕ) :
-    Measurable fun ω => ∑ x, (empFreq (fun i => Y i ω) n x - trueLaw Pr Y x) ^ 2 := by
-  refine Finset.measurable_sum _ fun x _ => ?_
-  simp_rw [empFreq_eq_avg]
-  exact (measurable_const.mul (Finset.measurable_sum _ fun i _ =>
-    (measurable_of_countable (fun y : α => if y = x then (1 : ℝ) else 0)).comp (hY i))).sub_const _
-    |>.pow_const 2
-
-/-- **Concatenation: the rate is set by the number of loci, not the number of sites.**
-
-`L` loci of `m` sites each, independent across loci, give `n = L * m` sites, but
-
-`E ‖p̂ₙ - p*‖₂² ≤ (2m - 1)(1 - 1/K)/(L m) ≤ 2 (1 - 1/K)/L`.
-
-The `m` cancels.  Sequencing each locus more deeply buys nothing once the loci are long enough to
-be internally dependent; only adding loci helps.  This is the formal version of the familiar point
-that under incomplete lineage sorting the unit of information is the gene, not the base pair. -/
-theorem integral_sum_sq_empFreq_le_loci {Y : ℕ → Ω → α} (hY : ∀ i, Measurable (Y i))
-    (hid : ∀ i, IdentDistrib (Y i) (Y 0) Pr Pr) {m L : ℕ} (hm : 0 < m) (hL : 0 < L)
-    (hblk : BlockIndep Pr Y m) :
-    ∫ ω, ∑ x, (empFreq (fun i => Y i ω) (L * m) x - trueLaw Pr Y x) ^ 2 ∂Pr
-      ≤ 2 * (1 - 1 / (Fintype.card α : ℝ)) / L := by
-  have hc : (0:ℝ) ≤ 1 - 1 / (Fintype.card α : ℝ) := by
-    rcases Nat.eq_zero_or_pos (Fintype.card α) with h | h
-    · rw [h]; norm_num
-    · have h1 : (1:ℝ) ≤ (Fintype.card α : ℝ) := by exact_mod_cast h
-      have : 1 / (Fintype.card α : ℝ) ≤ 1 := by rw [div_le_one (by linarith)]; linarith
-      linarith
-  have hLr : (0:ℝ) < L := by exact_mod_cast hL
-  have hmr : (0:ℝ) < m := by exact_mod_cast hm
-  have h := integral_sum_sq_empFreq_le hY hid (BlockIndep.lagIndep hm hblk)
-    (n := L * m) (by positivity)
-  refine h.trans ?_
-  have h1 : (1:ℕ) ≤ m := hm
-  have hcast : ((m - 1 : ℕ) : ℝ) = (m : ℝ) - 1 := by
-    rw [Nat.cast_sub h1, Nat.cast_one]
-  rw [hcast]
-  push_cast
-  rw [div_le_iff₀ (by positivity : (0:ℝ) < (L:ℝ) * (m:ℝ))]
-  have hre : 2 * (1 - 1 / (Fintype.card α : ℝ)) / (L:ℝ) * ((L:ℝ) * (m:ℝ))
-      = 2 * (1 - 1 / (Fintype.card α : ℝ)) * (m:ℝ) := by
-    field_simp
-  rw [hre]
-  nlinarith [hc, hmr]
-
-/-- **Theorem 2 (topology-selection form).**  Let `θ†` beat every parameter outside the topology
-class `A` by per-site expected log-likelihood margin `Δ > 0` under the true marginal law.  Under
-lag-`D` dependence, the probability that some parameter outside `A` attains at least the
-likelihood of `θ†` after `n` sites is at most `4 (2D+1)(K-1) L² / (n Δ²)`. -/
-theorem topology_error_bound {D : ℕ} (hind : LagIndep Pr Y D) (P : Θ → α → ℝ) {L : ℝ}
-    (hL : ∀ θ x, |log (P θ x)| ≤ L) (A : Set Θ) (θd : Θ) {Δ : ℝ} (hΔ : 0 < Δ)
-    (hmargin : ∀ θ ∉ A, siteLL P (trueLaw Pr Y) θ + Δ ≤ siteLL P (trueLaw Pr Y) θd)
-    {n : ℕ} (hn : 0 < n) :
-    Pr.real {ω | ∃ θ ∉ A, loglik P (fun i => Y i ω) n θd ≤ loglik P (fun i => Y i ω) n θ}
-      ≤ 4 * (2 * D + 1) * (Fintype.card α - 1) * L ^ 2 / (n * Δ ^ 2) := by
-  set K : ℝ := (Fintype.card α : ℝ)
-  set S : Ω → ℝ := fun ω => ∑ x, (empFreq (fun i => Y i ω) n x - trueLaw Pr Y x) ^ 2
-  have hn' : (0 : ℝ) < n := by exact_mod_cast hn
-  have hK : (0 : ℝ) < K := by
-    have : Nonempty α := by
-      by_contra h
-      rw [not_nonempty_iff] at h
-      have := sum_trueLaw hY hid (Y := Y)
-      simp at this
-    show (0 : ℝ) < (Fintype.card α : ℝ)
-    exact_mod_cast Fintype.card_pos (α := α)
-  have hSm : Measurable S := measurable_sum_sq_empFreq hY hid n
-  have hSnn : ∀ ω, 0 ≤ S ω := fun ω => Finset.sum_nonneg fun x _ => sq_nonneg _
-  have hSi : Integrable S Pr :=
-    integrable_finsetSum _ fun x _ => integrable_sq_empFreq hY hid hn x
-  -- the bad event forces a large deviation of the empirical pattern law
-  have hsub : {ω | ∃ θ ∉ A, loglik P (fun i => Y i ω) n θd ≤ loglik P (fun i => Y i ω) n θ}
-      ⊆ {ω | Δ ^ 2 / 4 ≤ (K * L ^ 2) * S ω} := by
-    rintro ω ⟨θ, hθA, hle⟩
-    simp only [Set.mem_setOf_eq]
-    set d1 := loglik P (fun i => Y i ω) n θ / n - siteLL P (trueLaw Pr Y) θ
-    set d2 := loglik P (fun i => Y i ω) n θd / n - siteLL P (trueLaw Pr Y) θd
-    have hle' : loglik P (fun i => Y i ω) n θd / n ≤ loglik P (fun i => Y i ω) n θ / n :=
-      div_le_div_of_nonneg_right hle hn'.le
-    have hgap : Δ ≤ d1 - d2 := by have := hmargin θ hθA; simp only [d1, d2]; linarith
-    have h1 := sq_dev_le P hL (fun i => Y i ω) (trueLaw Pr Y) hn θ
-    have h2 := sq_dev_le P hL (fun i => Y i ω) (trueLaw Pr Y) hn θd
-    have hmax : Δ ^ 2 / 4 ≤ max (d1 ^ 2) (d2 ^ 2) := by
-      rcases le_total (Δ / 2) d1 with h | h
-      · exact le_max_of_le_left (by nlinarith)
-      · exact le_max_of_le_right (by nlinarith)
-    exact hmax.trans (max_le h1 h2)
-  have hmarkov := mul_meas_ge_le_integral_of_nonneg (Eventually.of_forall fun ω =>
-    mul_nonneg (by positivity) (hSnn ω)) (hSi.const_mul (K * L ^ 2)) (Δ ^ 2 / 4)
-  have hint : ∫ ω, (K * L ^ 2) * S ω ∂Pr ≤ (K * L ^ 2) * ((2 * D + 1) * (1 - 1 / K) / n) := by
-    rw [integral_const_mul]
-    exact mul_le_mul_of_nonneg_left (integral_sum_sq_empFreq_le hY hid hind hn) (by positivity)
-  have hΔ4 : 0 < Δ ^ 2 / 4 := by positivity
-  calc Pr.real {ω | ∃ θ ∉ A, loglik P (fun i => Y i ω) n θd ≤ loglik P (fun i => Y i ω) n θ}
-      ≤ Pr.real {ω | Δ ^ 2 / 4 ≤ (K * L ^ 2) * S ω} := measureReal_mono hsub
-    _ ≤ (K * L ^ 2) * ((2 * D + 1) * (1 - 1 / K) / n) / (Δ ^ 2 / 4) := by
-        rw [le_div_iff₀ hΔ4, mul_comm]; linarith
-    _ = 4 * (2 * D + 1) * (K - 1) * L ^ 2 / (n * Δ ^ 2) := by
-        field_simp
-
 end Selection
 
-/-! ### Alphabets -/
+/-! ### Alphabets for site patterns -/
 
 /-- Nucleotides. -/
 abbrev Nucleotide := Fin 4
@@ -424,73 +239,5 @@ abbrev Nucleotide := Fin 4
 abbrev AminoAcid := Fin 20
 /-- Foldseek 3Di structural alphabet. -/
 abbrev ThreeDi := Fin 20
-
-/-- Number of site patterns on `N` taxa. -/
-lemma card_patterns (A : Type*) [Fintype A] [DecidableEq A] (N : ℕ) :
-    Fintype.card (Fin N → A) = Fintype.card A ^ N := by simp
-
-section Alphabets
-
-variable {N : ℕ} {A : Type*} [Fintype A] [DecidableEq A] [MeasurableSpace A]
-  [MeasurableSingletonClass A]
-
-/-- **Theorem 2 for blocks of `m` dependent characters over an alphabet `A`.**  Site patterns on
-`N` taxa: the topology-selection error is at most
-`4 (2m - 1)(|A|^N - 1) L² / (n Δ²)`. -/
-theorem topology_error_bound_blocks {Θ : Type*} {Y : ℕ → Ω → (Fin N → A)}
-    (hY : ∀ i, Measurable (Y i)) (hid : ∀ i, IdentDistrib (Y i) (Y 0) Pr Pr)
-    {m : ℕ} (hm : 0 < m) (hblock : BlockIndep Pr Y m)
-    (P : Θ → (Fin N → A) → ℝ) {L : ℝ} (hL : ∀ θ x, |log (P θ x)| ≤ L) (S : Set Θ) (θd : Θ)
-    {Δ : ℝ} (hΔ : 0 < Δ)
-    (hmargin : ∀ θ ∉ S, siteLL P (trueLaw Pr Y) θ + Δ ≤ siteLL P (trueLaw Pr Y) θd)
-    {n : ℕ} (hn : 0 < n) :
-    Pr.real {ω | ∃ θ ∉ S, loglik P (fun i => Y i ω) n θd ≤ loglik P (fun i => Y i ω) n θ}
-      ≤ 4 * (2 * m - 1) * ((Fintype.card A : ℝ) ^ N - 1) * L ^ 2 / (n * Δ ^ 2) := by
-  have h := topology_error_bound hY hid (hblock.lagIndep hm) P hL S θd hΔ hmargin hn
-  rw [card_patterns] at h
-  have hm1 : ((m - 1 : ℕ) : ℝ) = (m : ℝ) - 1 := by
-    rw [Nat.cast_sub (by omega)]; simp
-  rw [hm1] at h
-  push_cast at h
-  convert h using 3
-  ring
-
-/-- Nucleotide blocks (e.g. codons, `m = 3`): bound `4 (2m-1)(4^N - 1) L² / (n Δ²)`. -/
-theorem topology_error_bound_nucleotide {Θ : Type*} {Y : ℕ → Ω → (Fin N → Nucleotide)}
-    (hY : ∀ i, Measurable (Y i)) (hid : ∀ i, IdentDistrib (Y i) (Y 0) Pr Pr)
-    {m : ℕ} (hm : 0 < m) (hblock : BlockIndep Pr Y m)
-    (P : Θ → (Fin N → Nucleotide) → ℝ) {L : ℝ} (hL : ∀ θ x, |log (P θ x)| ≤ L)
-    (S : Set Θ) (θd : Θ) {Δ : ℝ} (hΔ : 0 < Δ)
-    (hmargin : ∀ θ ∉ S, siteLL P (trueLaw Pr Y) θ + Δ ≤ siteLL P (trueLaw Pr Y) θd)
-    {n : ℕ} (hn : 0 < n) :
-    Pr.real {ω | ∃ θ ∉ S, loglik P (fun i => Y i ω) n θd ≤ loglik P (fun i => Y i ω) n θ}
-      ≤ 4 * (2 * m - 1) * ((4 : ℝ) ^ N - 1) * L ^ 2 / (n * Δ ^ 2) := by
-  simpa using topology_error_bound_blocks hY hid hm hblock P hL S θd hΔ hmargin hn
-
-/-- Amino-acid blocks: bound `4 (2m-1)(20^N - 1) L² / (n Δ²)`. -/
-theorem topology_error_bound_aminoAcid {Θ : Type*} {Y : ℕ → Ω → (Fin N → AminoAcid)}
-    (hY : ∀ i, Measurable (Y i)) (hid : ∀ i, IdentDistrib (Y i) (Y 0) Pr Pr)
-    {m : ℕ} (hm : 0 < m) (hblock : BlockIndep Pr Y m)
-    (P : Θ → (Fin N → AminoAcid) → ℝ) {L : ℝ} (hL : ∀ θ x, |log (P θ x)| ≤ L)
-    (S : Set Θ) (θd : Θ) {Δ : ℝ} (hΔ : 0 < Δ)
-    (hmargin : ∀ θ ∉ S, siteLL P (trueLaw Pr Y) θ + Δ ≤ siteLL P (trueLaw Pr Y) θd)
-    {n : ℕ} (hn : 0 < n) :
-    Pr.real {ω | ∃ θ ∉ S, loglik P (fun i => Y i ω) n θd ≤ loglik P (fun i => Y i ω) n θ}
-      ≤ 4 * (2 * m - 1) * ((20 : ℝ) ^ N - 1) * L ^ 2 / (n * Δ ^ 2) := by
-  simpa using topology_error_bound_blocks hY hid hm hblock P hL S θd hΔ hmargin hn
-
-/-- Foldseek 3Di blocks: bound `4 (2m-1)(20^N - 1) L² / (n Δ²)`. -/
-theorem topology_error_bound_threeDi {Θ : Type*} {Y : ℕ → Ω → (Fin N → ThreeDi)}
-    (hY : ∀ i, Measurable (Y i)) (hid : ∀ i, IdentDistrib (Y i) (Y 0) Pr Pr)
-    {m : ℕ} (hm : 0 < m) (hblock : BlockIndep Pr Y m)
-    (P : Θ → (Fin N → ThreeDi) → ℝ) {L : ℝ} (hL : ∀ θ x, |log (P θ x)| ≤ L)
-    (S : Set Θ) (θd : Θ) {Δ : ℝ} (hΔ : 0 < Δ)
-    (hmargin : ∀ θ ∉ S, siteLL P (trueLaw Pr Y) θ + Δ ≤ siteLL P (trueLaw Pr Y) θd)
-    {n : ℕ} (hn : 0 < n) :
-    Pr.real {ω | ∃ θ ∉ S, loglik P (fun i => Y i ω) n θd ≤ loglik P (fun i => Y i ω) n θ}
-      ≤ 4 * (2 * m - 1) * ((20 : ℝ) ^ N - 1) * L ^ 2 / (n * Δ ^ 2) := by
-  simpa using topology_error_bound_blocks hY hid hm hblock P hL S θd hΔ hmargin hn
-
-end Alphabets
 
 end ShaliziPhylo

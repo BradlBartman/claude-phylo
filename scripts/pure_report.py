@@ -165,9 +165,13 @@ def main():
                 verdicts["starts disagree but not confident"] += 1
             elif all(s == gen_s for s, _ in answers.values()):
                 verdicts["all starts -> generating tree (healthy)"] += 1
-            else:
-                verdicts["all starts agree on a NON-generating tree"] += 1
+            elif min(confident) > 0.9:
+                verdicts["all starts agree, confidently, on a NON-generating tree"] += 1
                 hits.append((tag, op, cfg))
+            else:
+                # Diffuse posterior: the MAP is not the generating tree, but nothing is
+                # being asserted.  Healthy mixing with an unidentifiable truth, not a trap.
+                verdicts["diffuse posterior, MAP not the generating tree"] += 1
     print()
     for k, v in verdicts.most_common():
         print(f"{v:4d}  {k}")

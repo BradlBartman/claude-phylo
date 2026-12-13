@@ -1,22 +1,30 @@
 /-
-**Theorems 1 and 2 without blocks or finite-range dependence: correlation decay.**
+**Theorem 2 — Effective information under dependence.**
 
-`CorrDecay Pr Y c` : for every function `g` of a site, the centred cross-moment of `g` at two
-sites `k` apart is at most `c k · Var g`.  This is a ρ-mixing-type condition (`c` = maximal
-correlation coefficients).  It holds for stationary Markov / hidden-Markov site processes
-(autocorrelated rates, Felsenstein–Churchill), for decaying epistatic interactions, and for
-every lag-`D` process (`LagIndep.corrDecay`, with `c k = 1` for `k ≤ D` and `0` beyond).
+The correlation-decay theory, and the home of every bound that dependence between sites implies.
+`CorrDecay Pr Y c` asks only that the covariance of `g(Yᵢ)` and `g(Yⱼ)` decay with `|i - j|`
+according to a profile `c`; `inflation c n = c 0 + 2 ∑_{k<n} c k` is the long-run variance
+inflation, and the effective sample size is `n / inflation`.
 
-The role of `2D + 1` is taken by the long-run inflation factor
-`inflation c n = c 0 + 2 ∑_{1 ≤ k < n} c k`, bounded by `T` when `∑ c k < ∞`.
+* `integral_sq_sum_centered_le_of_corrDecay` : `E[(∑_{i<n} centred)²] ≤ n · inflation c n · Var g`.
+* `integral_sum_sq_empFreq_le_of_corrDecay`  : `E ‖p̂ₙ - p*‖₂² ≤ T (1 - 1/K) / n`, `K = |α|`.
+* `topology_error_bound_of_corrDecay`        : if `θ†` beats every parameter off the topology
+  class `A` by a per-site margin `Δ`, then
+  `P(some θ ∉ A has likelihood ≥ θ†) ≤ 4 T (K-1) L² / (n Δ²)`.
+* `empFreq_tendsto_ae_of_corrDecay`, `topological_consistency_of_corrDecay`,
+  `topological_rate_of_corrDecay` : the strong law and its consequences.
 
-* `integral_sq_sum_centered_le_of_corrDecay`  : `E[(∑ (g(Yᵢ) - E g))²] ≤ n · inflation · Var g`
-* `integral_sum_sq_empFreq_le_of_corrDecay`    : `E ‖p̂ₙ - p*‖₂² ≤ T (1 - 1/K) / n`
-* `topology_error_bound_of_corrDecay`          : `P(topology error) ≤ 4 T (K-1) L² / (n Δ²)`
-* `ae_tendsto_avg_of_var_le`                   : strong law from a linear variance bound
-                                                 (geometric subsequences + Borel–Cantelli)
-* `empFreq_tendsto_ae_of_corrDecay`            : a.s. convergence of pattern frequencies
-* `topological_consistency_of_corrDecay`       : Theorem 1 under correlation decay
+Two profiles instantiate these.
+
+* `lagProfile D` -- exact independence beyond lag `D`, with `inflation ≤ 2D + 1`.  This is what
+  concatenated loci satisfy, and `integral_sq_sum_centered_le`, `integral_sum_sq_empFreq_le`,
+  `topology_error_bound` and the alphabet instances are its corollaries.
+* `geomProfile ρ` -- correlation decaying like `ρ^k`, with `inflation ≤ 1 + 2/(1 - ρ)`.  This is
+  what a hidden Markov chain satisfies, an affine-gap indel process included, and no `lagProfile`
+  does: such a process couples every pair of columns.
+
+`integral_sum_sq_empFreq_le_loci` is the practical consequence: `L` loci of `m` sites give error
+`≤ 2(1 - 1/K)/L`, in which `m` cancels, so only adding loci helps.
 -/
 import ShaliziPhylo.Dependence
 
@@ -40,6 +48,9 @@ def inflation (c : ℕ → ℝ) (n : ℕ) : ℝ := c 0 + 2 * ∑ k ∈ Finset.Ic
 
 /-- The correlation profile of a lag-`D` process. -/
 def lagProfile (D : ℕ) : ℕ → ℝ := fun k => if k ≤ D then 1 else 0
+
+lemma lagProfile_nonneg (D : ℕ) : ∀ k, 0 ≤ lagProfile D k := by
+  intro k; unfold lagProfile; split <;> norm_num
 
 lemma LagIndep.corrDecay {Y : ℕ → Ω → α} (hY : ∀ i, Measurable (Y i))
     (hid : ∀ i, IdentDistrib (Y i) (Y 0) Pr Pr) {D : ℕ} (hind : LagIndep Pr Y D) :
@@ -213,6 +224,18 @@ theorem integral_sq_sum_centered_le_of_corrDecay {c : ℕ → ℝ} (hc : ∀ k, 
     _ = n * inflation c n * gVar Pr Y g := by
         rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul]; ring
 
+/-- **Lag-`D` dependence, as a corollary.**  `inflation (lagProfile D) n ≤ 2D + 1`, so the general
+bound specializes to `E[(∑_{i<n} (g(Yᵢ) - E g))²] ≤ (2D+1) · n · Var g`. -/
+theorem integral_sq_sum_centered_le {D : ℕ} (hind : LagIndep Pr Y D) (n : ℕ) :
+    ∫ ω, (∑ i ∈ range n, (g (Y i ω) - gMean Pr Y g)) ^ 2 ∂Pr
+      ≤ (2 * D + 1) * n * gVar Pr Y g := by
+  refine (integral_sq_sum_centered_le_of_corrDecay g hY hid (lagProfile_nonneg D)
+    (LagIndep.corrDecay hY hid hind) n).trans ?_
+  have hv := gVar_nonneg g hY hid
+  have hinf := inflation_lagProfile_le D n
+  have hn0 : (0:ℝ) ≤ (n:ℝ) := Nat.cast_nonneg n
+  nlinarith [hv, hinf, hn0, mul_nonneg hn0 hv]
+
 end Moments
 
 /-! ### Theorem 2 under correlation decay -/
@@ -322,7 +345,150 @@ theorem topology_error_bound_of_corrDecay {Θ : Type*} {c : ℕ → ℝ} (hc : �
     _ = 4 * T * (K - 1) * L ^ 2 / (n * Δ ^ 2) := by
         field_simp
 
+/-! ### Lag-`D` dependence as a corollary
+
+`LagIndep.corrDecay` and `inflation_lagProfile_le` turn each bound above into its lag-`D` form with
+`T = 2D + 1`.  These were once proved separately; they are corollaries. -/
+
+/-- Lag-`D` form of `integral_sq_empFreq_le_of_corrDecay`. -/
+theorem integral_sq_empFreq_le {D : ℕ} (hind : LagIndep Pr Y D) {n : ℕ} (hn : 0 < n) (x : α) :
+    ∫ ω, (empFreq (fun i => Y i ω) n x - trueLaw Pr Y x) ^ 2 ∂Pr
+      ≤ (2 * D + 1) * (trueLaw Pr Y x * (1 - trueLaw Pr Y x)) / n :=
+  integral_sq_empFreq_le_of_corrDecay hY hid (lagProfile_nonneg D)
+    (LagIndep.corrDecay hY hid hind) (inflation_lagProfile_le D) hn x
+
+/-- **Theorem 2 (L² form) under lag-`D` dependence**: `E ‖p̂ₙ - p*‖₂² ≤ (2D+1)(1 - 1/K)/n`, so the
+data carry the information of only `n / (2D+1)` independent sites. -/
+theorem integral_sum_sq_empFreq_le {D : ℕ} (hind : LagIndep Pr Y D) {n : ℕ} (hn : 0 < n) :
+    ∫ ω, ∑ x, (empFreq (fun i => Y i ω) n x - trueLaw Pr Y x) ^ 2 ∂Pr
+      ≤ (2 * D + 1) * (1 - 1 / (Fintype.card α : ℝ)) / n :=
+  integral_sum_sq_empFreq_le_of_corrDecay hY hid (lagProfile_nonneg D)
+    (LagIndep.corrDecay hY hid hind) (inflation_lagProfile_le D) hn
+
+/-- **Theorem 2 (topology-selection form) under lag-`D` dependence.** -/
+theorem topology_error_bound {Θ : Type*} {D : ℕ} (hind : LagIndep Pr Y D) (P : Θ → α → ℝ) {L : ℝ}
+    (hL : ∀ θ x, |log (P θ x)| ≤ L) (A : Set Θ) (θd : Θ) {Δ : ℝ} (hΔ : 0 < Δ)
+    (hmargin : ∀ θ ∉ A, siteLL P (trueLaw Pr Y) θ + Δ ≤ siteLL P (trueLaw Pr Y) θd)
+    {n : ℕ} (hn : 0 < n) :
+    Pr.real {ω | ∃ θ ∉ A, loglik P (fun i => Y i ω) n θd ≤ loglik P (fun i => Y i ω) n θ}
+      ≤ 4 * (2 * D + 1) * (Fintype.card α - 1) * L ^ 2 / (n * Δ ^ 2) :=
+  topology_error_bound_of_corrDecay hY hid (lagProfile_nonneg D)
+    (LagIndep.corrDecay hY hid hind) (inflation_lagProfile_le D) P hL A θd hΔ hmargin hn
+
 end Frequencies
+
+/-! ### Blocks, loci and alphabets -/
+
+section Blocks
+
+variable {N : ℕ} {A : Type*} [Fintype A] [DecidableEq A] [MeasurableSpace A]
+  [MeasurableSingletonClass A]
+
+/-- **Concatenation: the rate is set by the number of loci, not the number of sites.**
+
+`L` loci of `m` sites each, independent across loci, give `n = L * m` sites, but
+
+`E ‖p̂ₙ - p*‖₂² ≤ (2m - 1)(1 - 1/K)/(L m) ≤ 2 (1 - 1/K)/L`.
+
+The `m` cancels.  Sequencing each locus more deeply buys nothing once the loci are long enough to
+be internally dependent; only adding loci helps.  This is the formal version of the familiar point
+that under incomplete lineage sorting the unit of information is the gene, not the base pair. -/
+theorem integral_sum_sq_empFreq_le_loci {Y : ℕ → Ω → α} (hY : ∀ i, Measurable (Y i))
+    (hid : ∀ i, IdentDistrib (Y i) (Y 0) Pr Pr) {m L : ℕ} (hm : 0 < m) (hL : 0 < L)
+    (hblk : BlockIndep Pr Y m) :
+    ∫ ω, ∑ x, (empFreq (fun i => Y i ω) (L * m) x - trueLaw Pr Y x) ^ 2 ∂Pr
+      ≤ 2 * (1 - 1 / (Fintype.card α : ℝ)) / L := by
+  have hc : (0:ℝ) ≤ 1 - 1 / (Fintype.card α : ℝ) := by
+    rcases Nat.eq_zero_or_pos (Fintype.card α) with h | h
+    · rw [h]; norm_num
+    · have h1 : (1:ℝ) ≤ (Fintype.card α : ℝ) := by exact_mod_cast h
+      have : 1 / (Fintype.card α : ℝ) ≤ 1 := by rw [div_le_one (by linarith)]; linarith
+      linarith
+  have hLr : (0:ℝ) < L := by exact_mod_cast hL
+  have hmr : (0:ℝ) < m := by exact_mod_cast hm
+  have h := integral_sum_sq_empFreq_le hY hid (BlockIndep.lagIndep hm hblk)
+    (n := L * m) (by positivity)
+  refine h.trans ?_
+  have h1 : (1:ℕ) ≤ m := hm
+  have hcast : ((m - 1 : ℕ) : ℝ) = (m : ℝ) - 1 := by
+    rw [Nat.cast_sub h1, Nat.cast_one]
+  rw [hcast]
+  push_cast
+  rw [div_le_iff₀ (by positivity : (0:ℝ) < (L:ℝ) * (m:ℝ))]
+  have hre : 2 * (1 - 1 / (Fintype.card α : ℝ)) / (L:ℝ) * ((L:ℝ) * (m:ℝ))
+      = 2 * (1 - 1 / (Fintype.card α : ℝ)) * (m:ℝ) := by
+    field_simp
+  rw [hre]
+  nlinarith [hc, hmr]
+
+
+/-- Number of site patterns on `N` taxa. -/
+lemma card_patterns (A : Type*) [Fintype A] [DecidableEq A] (N : ℕ) :
+    Fintype.card (Fin N → A) = Fintype.card A ^ N := by simp
+
+
+/-- **Theorem 2 for blocks of `m` dependent characters over an alphabet `A`.**  Site patterns on
+`N` taxa: the topology-selection error is at most
+`4 (2m - 1)(|A|^N - 1) L² / (n Δ²)`. -/
+theorem topology_error_bound_blocks {Θ : Type*} {Y : ℕ → Ω → (Fin N → A)}
+    (hY : ∀ i, Measurable (Y i)) (hid : ∀ i, IdentDistrib (Y i) (Y 0) Pr Pr)
+    {m : ℕ} (hm : 0 < m) (hblock : BlockIndep Pr Y m)
+    (P : Θ → (Fin N → A) → ℝ) {L : ℝ} (hL : ∀ θ x, |log (P θ x)| ≤ L) (S : Set Θ) (θd : Θ)
+    {Δ : ℝ} (hΔ : 0 < Δ)
+    (hmargin : ∀ θ ∉ S, siteLL P (trueLaw Pr Y) θ + Δ ≤ siteLL P (trueLaw Pr Y) θd)
+    {n : ℕ} (hn : 0 < n) :
+    Pr.real {ω | ∃ θ ∉ S, loglik P (fun i => Y i ω) n θd ≤ loglik P (fun i => Y i ω) n θ}
+      ≤ 4 * (2 * m - 1) * ((Fintype.card A : ℝ) ^ N - 1) * L ^ 2 / (n * Δ ^ 2) := by
+  have h := topology_error_bound hY hid (hblock.lagIndep hm) P hL S θd hΔ hmargin hn
+  rw [card_patterns] at h
+  have hm1 : ((m - 1 : ℕ) : ℝ) = (m : ℝ) - 1 := by
+    rw [Nat.cast_sub (by omega)]; simp
+  rw [hm1] at h
+  push_cast at h
+  convert h using 3
+  ring
+
+
+/-- Nucleotide blocks (e.g. codons, `m = 3`): bound `4 (2m-1)(4^N - 1) L² / (n Δ²)`. -/
+theorem topology_error_bound_nucleotide {Θ : Type*} {Y : ℕ → Ω → (Fin N → Nucleotide)}
+    (hY : ∀ i, Measurable (Y i)) (hid : ∀ i, IdentDistrib (Y i) (Y 0) Pr Pr)
+    {m : ℕ} (hm : 0 < m) (hblock : BlockIndep Pr Y m)
+    (P : Θ → (Fin N → Nucleotide) → ℝ) {L : ℝ} (hL : ∀ θ x, |log (P θ x)| ≤ L)
+    (S : Set Θ) (θd : Θ) {Δ : ℝ} (hΔ : 0 < Δ)
+    (hmargin : ∀ θ ∉ S, siteLL P (trueLaw Pr Y) θ + Δ ≤ siteLL P (trueLaw Pr Y) θd)
+    {n : ℕ} (hn : 0 < n) :
+    Pr.real {ω | ∃ θ ∉ S, loglik P (fun i => Y i ω) n θd ≤ loglik P (fun i => Y i ω) n θ}
+      ≤ 4 * (2 * m - 1) * ((4 : ℝ) ^ N - 1) * L ^ 2 / (n * Δ ^ 2) := by
+  simpa using topology_error_bound_blocks hY hid hm hblock P hL S θd hΔ hmargin hn
+
+
+/-- Amino-acid blocks: bound `4 (2m-1)(20^N - 1) L² / (n Δ²)`. -/
+theorem topology_error_bound_aminoAcid {Θ : Type*} {Y : ℕ → Ω → (Fin N → AminoAcid)}
+    (hY : ∀ i, Measurable (Y i)) (hid : ∀ i, IdentDistrib (Y i) (Y 0) Pr Pr)
+    {m : ℕ} (hm : 0 < m) (hblock : BlockIndep Pr Y m)
+    (P : Θ → (Fin N → AminoAcid) → ℝ) {L : ℝ} (hL : ∀ θ x, |log (P θ x)| ≤ L)
+    (S : Set Θ) (θd : Θ) {Δ : ℝ} (hΔ : 0 < Δ)
+    (hmargin : ∀ θ ∉ S, siteLL P (trueLaw Pr Y) θ + Δ ≤ siteLL P (trueLaw Pr Y) θd)
+    {n : ℕ} (hn : 0 < n) :
+    Pr.real {ω | ∃ θ ∉ S, loglik P (fun i => Y i ω) n θd ≤ loglik P (fun i => Y i ω) n θ}
+      ≤ 4 * (2 * m - 1) * ((20 : ℝ) ^ N - 1) * L ^ 2 / (n * Δ ^ 2) := by
+  simpa using topology_error_bound_blocks hY hid hm hblock P hL S θd hΔ hmargin hn
+
+
+/-- Foldseek 3Di blocks: bound `4 (2m-1)(20^N - 1) L² / (n Δ²)`. -/
+theorem topology_error_bound_threeDi {Θ : Type*} {Y : ℕ → Ω → (Fin N → ThreeDi)}
+    (hY : ∀ i, Measurable (Y i)) (hid : ∀ i, IdentDistrib (Y i) (Y 0) Pr Pr)
+    {m : ℕ} (hm : 0 < m) (hblock : BlockIndep Pr Y m)
+    (P : Θ → (Fin N → ThreeDi) → ℝ) {L : ℝ} (hL : ∀ θ x, |log (P θ x)| ≤ L)
+    (S : Set Θ) (θd : Θ) {Δ : ℝ} (hΔ : 0 < Δ)
+    (hmargin : ∀ θ ∉ S, siteLL P (trueLaw Pr Y) θ + Δ ≤ siteLL P (trueLaw Pr Y) θd)
+    {n : ℕ} (hn : 0 < n) :
+    Pr.real {ω | ∃ θ ∉ S, loglik P (fun i => Y i ω) n θd ≤ loglik P (fun i => Y i ω) n θ}
+      ≤ 4 * (2 * m - 1) * ((20 : ℝ) ^ N - 1) * L ^ 2 / (n * Δ ^ 2) := by
+  simpa using topology_error_bound_blocks hY hid hm hblock P hL S θd hΔ hmargin hn
+
+
+end Blocks
 
 /-! ### Strong law from a linear variance bound -/
 

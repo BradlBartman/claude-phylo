@@ -545,6 +545,141 @@ theorem heatBath_stay_le {orb : V → Finset V} (hO : Orbits orb) (hπ : ∀ x, 
     ∀ t, ∀ x ∈ S, stay (heatBath π orb) S t x ≤ (1 - δ) ^ t :=
   stay_le_pow (heatBath_isChain hO hπ hZ) S (escapeRate_heatBath hO hπ hZ S hδ)
 
+/-! ### Drift: the engine of Štefankovič and Vigoda's bound
+
+Štefankovič and Vigoda's Theorem 1.1 (`T_mix ≤ 50n` for heat bath SPR on homogeneous short-branch
+data) is proved in three stages.  First, the leading term of the maximum log-likelihood is a
+weighted parsimony score `A T = ∑_{e ∈ E(T*)} α*_e · cut_{R(T*,e)} T` -- that is their Lemma 2.1,
+an asymptotic expansion in the branch-length scale `ε`, and it is not formalized here.  Second, a
+combinatorial argument that SPR moves greedily reduce that score.  Third, a short probabilistic
+step: a quantity bounded by `n` falls by at least one with probability at least `1/(5n)` per step,
+so the optimum is reached in expected time `O(n)`, and Markov's inequality turns that into "reached
+within `50n` steps with probability `9/10`".
+
+That third stage is what this section formalizes, in the general form it deserves.  Mathlib has no
+Foster-Lyapunov or drift theorem, so it is built here from the sub-stochastic `stay` kernel already
+in this file.
+
+Three ways in which this is more than a transcription.
+
+* **It does not need the potential to be monotone.**  Their combinatorial lemmas have to rule out
+  moves that increase the score (their Lemma 7 bounds `A T'` from below when the number of bad
+  edges goes up).  `Drift` asks only that the potential fall *in expectation*, so increases are
+  allowed as long as they are paid for.
+* **It does not mention the operator.**  Their `50n` is for heat bath SPR.  Nothing below refers to
+  heat bath, SPR, or indeed to trees: any chain admitting a potential with the drift property gets
+  the same conclusion, Metropolis NNI, SPR and TBR included.  The mechanism is potential descent,
+  not the move set.
+* **It runs backwards too.**  `drift_rate_le_of_trapped` turns a certified bottleneck -- the
+  subject of the rest of this file -- into an upper bound on the drift rate that *any* Lyapunov
+  function can achieve.  So the barrier bounds here and the fast-mixing bounds there are two views
+  of one quantity, and a certified barrier rules out a Štefankovič-Vigoda-style proof in that
+  region. -/
+
+/-- `stay` is non-increasing in the number of steps. -/
+lemma stay_antitone (hC : IsChain P π) (S : Finset V) :
+    ∀ t x, stay P S (t + 1) x ≤ stay P S t x := by
+  intro t
+  induction t with
+  | zero =>
+    intro x
+    have h1 : stay P S 1 x = ∑ y ∈ S, P x y := by simp [stay]
+    have h0 : stay P S 0 x = 1 := rfl
+    rw [h1, h0]
+    calc ∑ y ∈ S, P x y ≤ ∑ y, P x y :=
+          Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ S)
+            (fun y _ _ => hC.nonneg x y)
+      _ = 1 := hC.row x
+  | succ t ih =>
+    intro x
+    show ∑ y ∈ S, P x y * stay P S (t + 1) y ≤ ∑ y ∈ S, P x y * stay P S t y
+    exact Finset.sum_le_sum fun y _ => mul_le_mul_of_nonneg_left (ih y) (hC.nonneg x y)
+
+/-- Monotone form of `stay_antitone`. -/
+lemma stay_le_of_le (hC : IsChain P π) (S : Finset V) {t u : ℕ} (h : t ≤ u) (x : V) :
+    stay P S u x ≤ stay P S t x := by
+  induction u with
+  | zero => rw [Nat.le_zero.1 h]
+  | succ u ih =>
+    rcases Nat.lt_or_ge t (u + 1) with hlt | hge
+    · exact (stay_antitone hC S u x).trans (ih (Nat.lt_succ_iff.1 hlt))
+    · rw [Nat.le_antisymm h hge]
+
+/-- **Drift towards the optimum.**  The potential `Φ` falls by at least `p` in one step, in
+expectation, counting a step that leaves `S` as having reached potential `0`.
+
+`S` is the set of states still to be improved and `Φ x` measures how far `x` has to go; for
+Štefankovič and Vigoda, `S` is the set of trees other than the generating one and `Φ` counts bad
+edges. -/
+def Drift (P : V → V → ℝ) (S : Finset V) (Φ : V → ℝ) (p : ℝ) : Prop :=
+  ∀ x ∈ S, (∑ y ∈ S, P x y * Φ y) + p ≤ Φ x
+
+/-- **Expected time to leave `S` is at most `Φ x / p`.**  Stated without division: the total time
+the chain spends in `S`, summed over any horizon, satisfies `p · (time) ≤ Φ x`.
+
+This is the drift conclusion, and the reason their expected hitting time is `O(n)`: a potential
+bounded by `n` falling at rate `1/(5n)` gives `5n²`, and their sharper combinatorial accounting
+gives `O(n)`. -/
+theorem sum_stay_le_of_drift (hC : IsChain P π) (S : Finset V) {Φ : V → ℝ} {p : ℝ}
+    (hΦ : ∀ y, 0 ≤ Φ y) (hd : Drift P S Φ p) :
+    ∀ (T : ℕ), ∀ x ∈ S, p * ∑ t ∈ Finset.range T, stay P S t x ≤ Φ x := by
+  intro T
+  induction T with
+  | zero => intro x _; simpa using hΦ x
+  | succ T ih =>
+    intro x hx
+    have hrec : ∑ t ∈ Finset.range (T + 1), stay P S t x
+        = (∑ y ∈ S, P x y * ∑ t ∈ Finset.range T, stay P S t y) + 1 := by
+      rw [Finset.sum_range_succ']
+      have hswap : ∑ t ∈ Finset.range T, stay P S (t + 1) x
+          = ∑ y ∈ S, P x y * ∑ t ∈ Finset.range T, stay P S t y := by
+        show ∑ t ∈ Finset.range T, (∑ y ∈ S, P x y * stay P S t y) = _
+        rw [Finset.sum_comm]
+        exact Finset.sum_congr rfl fun y _ => by rw [Finset.mul_sum]
+      rw [hswap]
+      rfl
+    rw [hrec, mul_add, mul_one]
+    have hb : p * (∑ y ∈ S, P x y * ∑ t ∈ Finset.range T, stay P S t y)
+        ≤ ∑ y ∈ S, P x y * Φ y := by
+      rw [Finset.mul_sum]
+      refine Finset.sum_le_sum fun y hy => ?_
+      calc p * (P x y * ∑ t ∈ Finset.range T, stay P S t y)
+          = P x y * (p * ∑ t ∈ Finset.range T, stay P S t y) := by ring
+        _ ≤ P x y * Φ y := mul_le_mul_of_nonneg_left (ih y hy) (hC.nonneg x y)
+    linarith [hd x hx]
+
+/-- **Markov's inequality step.**  After `T` steps the chain is still in `S` with probability at
+most `Φ x / (p T)`.  Stated without division as `T · p · stay ≤ Φ x`.
+
+With `Φ ≤ n` and `p = 1/(5n)` this is Štefankovič and Vigoda's `9/10` at `T = 50n`. -/
+theorem stay_le_of_drift (hC : IsChain P π) (S : Finset V) {Φ : V → ℝ} {p : ℝ}
+    (hp : 0 ≤ p) (hΦ : ∀ y, 0 ≤ Φ y) (hd : Drift P S Φ p) (T : ℕ) (x : V) (hx : x ∈ S) :
+    (T : ℝ) * p * stay P S T x ≤ Φ x := by
+  have hsum : (T : ℝ) * stay P S T x ≤ ∑ t ∈ Finset.range T, stay P S t x := by
+    have := Finset.card_nsmul_le_sum (Finset.range T) (fun t => stay P S t x)
+      (stay P S T x) (fun t ht => stay_le_of_le hC S (Nat.le_of_lt_succ
+        (Nat.lt_succ_of_lt (Finset.mem_range.1 ht))) x)
+    simpa [Finset.card_range, nsmul_eq_mul] using this
+  have hmul : p * ((T : ℝ) * stay P S T x) ≤ p * ∑ t ∈ Finset.range T, stay P S t x :=
+    mul_le_mul_of_nonneg_left hsum hp
+  have := sum_stay_le_of_drift hC S hΦ hd T x hx
+  nlinarith [hmul, this]
+
+/-- **A certified bottleneck caps the drift rate.**  The converse reading: if the chain is still in
+`S` with probability at least `c` after `T` steps -- which is what every bound in the rest of this
+file certifies -- then no potential can satisfy the drift property at a rate better than
+`Φ x / (c T)`.
+
+So a barrier does not merely fail to be covered by a Štefankovič-Vigoda-style argument; it rules
+such an argument out, because the Lyapunov function it would need cannot exist. -/
+theorem drift_rate_le_of_trapped (hC : IsChain P π) (S : Finset V) {Φ : V → ℝ} {p c : ℝ}
+    (hp : 0 ≤ p) (hΦ : ∀ y, 0 ≤ Φ y) (hd : Drift P S Φ p) (T : ℕ) {x : V} (hx : x ∈ S)
+    (htrap : c ≤ stay P S T x) :
+    (T : ℝ) * p * c ≤ Φ x := by
+  have hmain := stay_le_of_drift hC S hp hΦ hd T x hx
+  have hTp : 0 ≤ (T : ℝ) * p := mul_nonneg (Nat.cast_nonneg T) hp
+  nlinarith [mul_le_mul_of_nonneg_left htrap hTp]
+
 end MCMC
 
 end ShaliziPhylo

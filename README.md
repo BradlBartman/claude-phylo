@@ -41,10 +41,8 @@ do not assume.
 | | **`topological_consistency`** | **Theorem 1**: a.s. consistency under `D`-dependence and misspecification |
 | | `topological_rate` | Theorem 1, exact exponential rate |
 | | `topological_consistency_robust` | Theorem 1, misspecification radius `‖p*-p₀‖₁ < κ/(2L)` |
-| `Dependence.lean` | `integral_sq_sum_centered_le` | variance inflation `≤ (2D+1)` |
-| | **`integral_sum_sq_empFreq_le`** | **Theorem 2**: `E‖p̂ₙ-p*‖₂² ≤ (2D+1)(1-1/K)/n` |
-| | **`topology_error_bound`** | Theorem 2: `P(topology error) ≤ 4(2D+1)(K-1)L²/(nΔ²)` |
-| | `topology_error_bound_nucleotide` / `_aminoAcid` / `_threeDi` | blocks of `m` characters: `K = 4^N`, `20^N`, `20^N`; factor `2m-1` |
+| `Dependence.lean` | `LagIndep`, `BlockIndep`, `BlockIndep.lagIndep` | the two independence hypotheses |
+| | `gMean`, `gVar`, `empFreq`, `trueLaw`, `integral_centered_mul_le` | the site process and its second moments |
 
 ### Beyond finite-range dependence: correlation decay (`Mixing.lean`)
 
@@ -61,6 +59,10 @@ inflation `inflation c n = c 0 + 2 ∑_{1≤k<n} c k ≤ T`.
 | **`topological_consistency_of_corrDecay`**, `topological_rate_of_corrDecay` | **Theorem 1** under correlation decay |
 | **`integral_sum_sq_empFreq_le_of_corrDecay`** | **Theorem 2**: `E‖p̂ₙ-p*‖₂² ≤ T(1-1/K)/n` |
 | `topology_error_bound_of_corrDecay` | `P(topology error) ≤ 4T(K-1)L²/(nΔ²)` |
+| `integral_sq_sum_centered_le`, **`integral_sum_sq_empFreq_le`**, **`topology_error_bound`** | the lag-`D` corollaries, `T = 2D+1` |
+| `topology_error_bound_nucleotide` / `_aminoAcid` / `_threeDi` | blocks of `m` characters: `K = 4^N`, `20^N`, `20^N`; factor `2m-1` |
+| `geomProfile`, `inflation_geomProfile_le` | geometric decay, as a hidden Markov chain gives: `T ≤ 1 + 2/(1-ρ)` |
+| `integral_sum_sq_empFreq_le_loci` | `L` loci of `m` sites: error `≤ 2(1-1/K)/L`, in which `m` cancels |
 
 ### Integrating over the alignment and the model (`Integration.lean`)
 
@@ -437,7 +439,7 @@ over 100,001 sampled trees the JC log-likelihoods agree to better than 1e-3 on
 100% of them, the residual being MrBayes 3.2.7's single-precision likelihood
 calculator.
 
-**Dependence and calibration (`Dependence.lean`, `Mixing.lean`) -- partly
+**Dependence and calibration (`Mixing.lean`) -- partly
 confirmed, and my earlier framing was wrong.** Two conditions with *identical*
 information: 50 independent site columns, versus those same 50 columns each
 repeated 20 times (n = 1,000 sites, effective sample size still 50), analysed
@@ -553,7 +555,7 @@ then "fails" on the MAP row — a defect of the test, not of the theorem.
 
 The affine-gap pairwise HMMs that put a prior on alignments couple **every** pair
 of columns: the correlation decays geometrically in separation but never reaches
-zero. So `LagIndep Pr Y D` holds for no `D`, and nothing in `Dependence.lean`
+zero. So `LagIndep Pr Y D` holds for no `D`, and none of its corollaries
 applies to a joint alignment-and-tree model.
 
 **Fix:** `geomProfile`, `geom_range_le`, `inflation_geomProfile_le` and
@@ -701,3 +703,85 @@ because the posterior really is concentrated. So:
   chain is correct behaviour rather than torpid mixing. A candidate needs
   substantial posterior mass on two topologies separated by a barrier under all
   three move sets.
+
+## Formalizing Štefankovič–Vigoda, and extending it
+
+Their Theorem 1.1 has three stages. The leading term of the maximum log-likelihood is a weighted
+parsimony score `A T = ∑_{e∈E(T*)} α*_e · cut_{R(T*,e)} T` (their Lemma 2.1, an asymptotic expansion
+in the branch-length scale `ε`). A combinatorial argument shows SPR moves greedily reduce it. Then a
+short probabilistic step: a quantity bounded by `n` falls by at least one with probability at least
+`1/(5n)`, giving expected hitting time `O(n)`, and Markov's inequality turns that into "reached
+within `50n` steps with probability `9/10`".
+
+Stage one is an asymptotic expansion and is **not** formalized. Stage three now is, in
+`MCMC.lean`, in the general form it deserves — Mathlib has no Foster–Lyapunov or drift theorem, so
+it is built from the sub-stochastic `stay` kernel already in that file:
+
+| Result | Statement |
+|---|---|
+| `Drift P S Φ p` | the potential `Φ` falls by `≥ p` per step in expectation, counting exits from `S` as potential `0` |
+| `stay_antitone`, `stay_le_of_le` | `stay` is non-increasing in the number of steps |
+| **`sum_stay_le_of_drift`** | **expected time in `S` is `≤ Φ x / p`** (stated as `p · time ≤ Φ x`) |
+| **`stay_le_of_drift`** | the Markov step: `T · p · stay P S T x ≤ Φ x` |
+| **`drift_rate_le_of_trapped`** | the converse: a certified bottleneck caps the achievable drift rate |
+
+Three ways this is more than a transcription.
+
+- **The potential need not be monotone.** Their combinatorial lemmas must rule out moves that
+  increase the score (Lemma 7 bounds `A T'` from below when bad edges increase). `Drift` asks only
+  that it fall *in expectation*, so increases are allowed provided they are paid for.
+- **It does not mention the operator.** Their `50n` is for heat bath SPR. Nothing in these
+  statements refers to heat bath, SPR, or trees: any chain admitting a potential with the drift
+  property gets the conclusion, Metropolis NNI, SPR and TBR included. The mechanism is potential
+  descent, not the move set. This is the half of the gap identified above that can be closed
+  without new experiments.
+- **It runs backwards.** `drift_rate_le_of_trapped` turns a certified bottleneck — what the rest of
+  `MCMC.lean` produces — into an upper bound on the drift rate *any* Lyapunov function can achieve.
+  So a certified barrier does not merely fall outside their theorem; it rules out a proof of their
+  kind in that region, because the Lyapunov function such a proof needs cannot exist. The barrier
+  bounds and the fast-mixing bounds are two readings of one quantity.
+
+### Searching for their open problem
+
+Section 4 asks whether a **pure** distribution exists — one generating tree, as against Mossel &
+Vigoda's mixture of two — for which NNI, SPR and TBR chains are *all* torpidly mixing, and suggests
+simulation could find one. `scripts/pure_search.py`, `scripts/pure_trap.py` and
+`scripts/pure_report.py` run that search. Two constraints shape it.
+
+`n ≥ 6`, because Mossel & Vigoda note the NNI, SPR and TBR move sets **coincide** below six leaves.
+And the target is a trapping **local optimum**, not a bimodal posterior: with a correctly specified
+model and pure data the posterior converges to a point mass on the generating tree, so bimodality
+is unavailable — but torpid mixing is the maximum over *starting* states, so one bad start
+suffices. Each run therefore activates exactly one topology move via MrBayes `propset`, and the
+analysis model is the generating model, so any trapping found belongs to the pure landscape rather
+than to misspecification.
+
+**Result at 6 taxa: no trapping.** Of 20 configurations, 15 reach the generating tree from all six
+starts; the other 5 — all with near-star internal branches — have diffuse posteriors (top topology
+`PP ≈ 0.17`, 104 of 105 topologies visited, ~9,300 topology changes, 44% acceptance), which is
+vigorous mixing with an unidentifiable truth, not a trap. That is expected at six taxa: 105
+topologies, densely connected, with SPR neighbourhoods covering much of the space.
+
+One positive sits inside that negative. In the regime *inside* Theorem 1.1's hypotheses, Metropolis
+NNI/SPR/TBR also converge from every start, where Štefankovič & Vigoda proved it only for heat bath
+SPR — one data point for the operator-independence the drift theorem above predicts.
+
+The 8-taxon per-operator sweep is a separate matter and is reported separately.
+
+## Pruning
+
+Four pairs of theorems were duplicated: a general correlation-decay version in `Mixing.lean` and a
+strictly weaker lag-`D` version in `Dependence.lean`, each with its own full proof, even though
+`LagIndep.corrDecay` and `inflation_lagProfile_le` reduce one to the other in two lines.
+
+The weaker proofs are gone. `integral_sq_sum_centered_le`, `integral_sq_empFreq_le`,
+`integral_sum_sq_empFreq_le` and `topology_error_bound` keep their names and statements — the
+alphabet instances and the published write-up depend on them — but are now corollaries, stated next
+to the general versions in `Mixing.lean`. `Dependence.lean` keeps the hypotheses and the
+second-moment infrastructure, and dropped from 497 to 243 lines; `measurable_sum_sq_empFreq`, used
+only by the deleted proof, is gone. Total Lean fell from 3322 to 3285 lines while gaining the ~170
+lines of drift theory above.
+
+`tvDist_tilt_le_tanh` was **kept** despite being weaker than `tilt_le_of_odds`. It is the sharp
+bound in total variation, the odds bound is sharp per event, and neither is a restatement of the
+other; the comparison above is part of the argument rather than a redundancy.

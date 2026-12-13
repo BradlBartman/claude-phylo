@@ -83,3 +83,9 @@ import ShaliziPhylo.TreeSpace
 #print axioms ShaliziPhylo.MCMC.heatBath_isChain
 #print axioms ShaliziPhylo.MCMC.escapeRate_heatBath
 #print axioms ShaliziPhylo.MCMC.heatBath_stay_le
+
+-- Drift: the formalized engine of Stefankovic-Vigoda Theorem 1.1, and its converse
+#print axioms ShaliziPhylo.MCMC.stay_antitone
+#print axioms ShaliziPhylo.MCMC.sum_stay_le_of_drift
+#print axioms ShaliziPhylo.MCMC.stay_le_of_drift
+#print axioms ShaliziPhylo.MCMC.drift_rate_le_of_trapped
