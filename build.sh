@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Offline build: reuses the Mathlib build of ../HypermapTutte (same toolchain and Mathlib rev).
+# Build against this project's own lake environment: Mathlib at the revision
+# Tau Ceti pins (31ce06ea), plus Tau Ceti itself. Previously this borrowed
+# ../HypermapTutte's LEAN_PATH, which pinned a different Mathlib (6ebcce37).
 # Usage: ./build.sh [Module ...]   (default: every module in dependency order)
 set -e
 cd "$(dirname "$0")"
 ROOT=$(pwd -W 2>/dev/null || pwd)
-BASE=$(cd ../HypermapTutte && lake env printenv LEAN_PATH)
+BASE=$(lake env printenv LEAN_PATH)
 OUT=".lake/build/lib/lean"
 mkdir -p "$OUT/ShaliziPhylo"
 export LEAN_PATH="$BASE;$ROOT/$OUT"

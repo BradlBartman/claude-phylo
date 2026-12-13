@@ -877,10 +877,29 @@ general form, or a converse bounding the achievable drift rate from a bottleneck
 This is not an exhaustive check — `Recurrence.lean`, `Returns.lean`, `Stationary.lean` and the
 `Coupling/` tree were not opened.
 
-**Not taken as a dependency**, for build reasons rather than quality ones. Tau Ceti's
-`lean-toolchain` is `leanprover/lean4:v4.37.0-rc2` against this repository's `v4.37.0-rc1`, and its
-`lakefile.toml` requires Mathlib at `rev = "master"` with a bot bumping the pin hourly, where this
-repository pins `6ebcce37` and reuses a prebuilt Mathlib through `LEAN_PATH`. Depending on it means
-bumping the toolchain and rebuilding Mathlib at its pin, and then tracking a moving target unless a
-tag is pinned. Worth revisiting if the bottleneck and Cheeger results are wanted rather than
-rebuilt.
+**Taken as a dependency**, pinned to commit `e0c9948c`. Getting there took one wrong turn worth
+recording. The obvious pin is the `v4.37.0-rc1` tag, whose `lean-toolchain` matches this
+repository's exactly -- but **that tag contains none of the material above**. `Bottleneck.lean`,
+`Cheeger.lean`, `Mixing.lean` and `MeanHittingTime/` are all newer than it, and exist only on
+`main`, so pinning the tag would have added 748 MB and nothing else.
+
+`lean-toolchain` has changed on `main` only twice since October, so every commit between
+2026-11-20 and 2026-12-11 is on `v4.37.0-rc1`. The last one before the `v4.37.0-rc2` bump is
+`e0c9948c`, which has all four modules, and a commit SHA is immutable -- so the objection about
+tracking a moving branch applies to `rev = "master"` and not to this. Mathlib moves with it, to
+`9a422c5b`, which is what Tau Ceti pins there; `build.sh` now uses this project's own
+`lake env printenv LEAN_PATH` instead of borrowing `../HypermapTutte`'s, which pinned Mathlib at
+`6ebcce37`.
+
+The proofs here have now been checked against three Mathlib revisions -- `6ebcce37`, `31ce06ea` and
+`9a422c5b` -- and all 80 audited declarations pass on each, with no `sorryAx`. Tau Ceti's modules
+build from source at this pin (9,070 jobs, 421 oleans) because Reservoir indexes the project only
+up to toolchain `v4.36.0-rc1` and its download cache will not serve a commit pin.
+
+**What using them still needs.** Tau Ceti states these results for `Kernel α α` with `Measure`,
+the measure-theoretic idiom; `MCMC.lean` is elementary finite matrices, `P : V → V → ℝ` with
+`π : V → ℝ` on a `Fintype`. Their `bottleneckRatioOf π A = (π ⊗ₘ κ).real (A ×ˢ Aᶜ) / π.real A` is
+the same quantity as `flowOut S / π S` here, but *proving* so means building the kernel and the
+measure from the finite data and identifying the composition measure on a product set. Until that
+bridge exists the dependency is resolved and verified but not yet load-bearing, and the bottleneck
+machinery in `MCMC.lean` is still what the results here rest on.
